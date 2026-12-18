@@ -37,7 +37,7 @@ type ClientAction = Extract<Action, 'history:read' | 'preference:write' | 'chat:
 export interface ApprovedClientAccess {
   authenticate(req: Request): Promise<Client | undefined>;
   actions: readonly ClientAction[];
-  browser?: { signInPath: string; signInBeforeIntake?: boolean };
+  browser?: { signInPath: string; signInBeforeIntake?: boolean; signOutPath?: string };
 }
 
 export interface FeatureServices {
@@ -113,9 +113,10 @@ export async function createRuhmayaApp(options: RuhmayaOptions = {}) {
   const calendarConfig = loadCalendarConfig(env);
   const linkConfig = loadLinkConfig(env);
   const clientBrowser = options.clients?.browser;
-  if (clientBrowser && (!clientBrowser.signInPath.startsWith('/') || clientBrowser.signInPath.startsWith('//') ||
-      /[\\\x00-\x20\x7f#]/.test(clientBrowser.signInPath))) {
-    throw new Error('Invalid RUHMAYA client sign-in path');
+  const browserPaths = [clientBrowser?.signInPath, clientBrowser?.signOutPath];
+  if (browserPaths.some(path => path !== undefined &&
+      (!path.startsWith('/') || path.startsWith('//') || /[\\\x00-\x20\x7f#]/.test(path)))) {
+    throw new Error('Invalid RUHMAYA client session path');
   }
   const applicationDirectory = resolve(options.applicationDirectory ?? fileURLToPath(new URL(bundledApplicationDirectory, import.meta.url)));
   async function authenticateClient(req: Request) {
@@ -314,7 +315,8 @@ export async function createRuhmayaApp(options: RuhmayaOptions = {}) {
     publicApi.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     publicApi.get('/services', async (_req, res) => res.json(await catalogue.list()));
     publicApi.get('/client-access', (_req, res) => res.json(clientBrowser ? {
-      signInPath: clientBrowser.signInPath, signInBeforeIntake: clientBrowser.signInBeforeIntake === true
+      signInPath: clientBrowser.signInPath, signInBeforeIntake: clientBrowser.signInBeforeIntake === true,
+      signOutPath: clientBrowser.signOutPath
     } : null));
     publicApi.get('/services/:serviceId', async (req, res) => res.json(await catalogue.get(offerOf(req.params.serviceId) ?? offerId.parse(req.params.serviceId))));
     publicApi.get('/intake/:serviceId', (req, res) =>

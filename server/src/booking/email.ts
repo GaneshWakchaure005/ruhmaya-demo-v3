@@ -360,7 +360,7 @@ export class Email<P> {
     try {
       const { to, subject, text, html } = mail;
       const result = await this.deps.mail.send({ id, to, subject, text, ...(html === undefined ? {} : { html }) },
-        AbortSignal.timeout(30_000));
+        AbortSignal.timeout(30_000), mail.attempts[0].startedAt);
       if (result.providerMessageId && result.providerMessageId.length <= 256) providerMessageId = result.providerMessageId;
     } catch { /* Unacknowledged sends reuse the same provider key. */ }
     await this.store.transaction(async data => {

@@ -7,7 +7,7 @@ import { localURL } from './navigation.js';
 
 export type Staff = { kind: 'staff'; id: string; role: 'owner' | 'instructor' };
 export type Client = { kind: 'client'; id: string };
-export type ClientAccess = { signInPath: string; signInBeforeIntake: boolean };
+export type ClientAccess = { signInPath: string; signInBeforeIntake: boolean; signOutPath?: string };
 type Identity = Staff | Client;
 type Session<T> =
   | { status: 'loading' | 'signed-out' | 'expired' | 'unconfigured' }

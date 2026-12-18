@@ -4,21 +4,28 @@
 
 Use a staging HTTPS origin, a staging MongoDB replica set, the staging Google Calendar, and test inboxes. Store credentials in the deployment’s secret settings.
 
+On Render, select `feat/booking-upi-qr-payment` and leave the Root Directory at the repository root. Set the build command to `npm ci --include=dev && npm run build`, the start command to `npm start`, and the health check path to `/healthz`. Use Node.js 22.12 or later and let Render supply `PORT`. Use a service that stays running so the in-process workers can send reminders when they are due. [Render web services](https://render.com/docs/web-services)
+
 | Setting | Example | Purpose |
 | --- | --- | --- |
 | `BRAINER_MODE` | `production` | Use the persistent application database. |
+| `BRAINER_HOST` | `0.0.0.0` | Listen on Render’s network interface. |
 | `NODE_ENV` | `production` | Run the production server. |
 | `RUHMAYA_ORIGIN` | `https://staging.ruhmaya.life` | Public origin for booking links and browser requests. |
 | `MONGODB_URI` | `mongodb://mongo-1:27017,mongo-2:27017,mongo-3:27017/?replicaSet=rs0` | Shared application replica set. |
 | `MONGODB_DATABASE` | `ruhmaya_staging` | Staging database name. |
-| `RUHMAYA_DEPLOYMENT_MODULE` | `/etc/ruhmaya/staging.mjs` | Supplies client sign-in, the booking policy and a booking mail provider. |
+| `RUHMAYA_DEPLOYMENT_MODULE` | `server/dist/ruhmaya/staging/deployment.js` | Loads the compiled staging module relative to the repository root. |
 | `RUHMAYA_STAFF_ACCOUNTS` | `[{"id":"owner","username":"owner","role":"owner","passwordHash":"<generated hash>"}]` | Staging owner account. |
 | `RUHMAYA_OWNER_EMAIL` | `owner@example.test` | Owner’s test inbox. Use `ruhmaya.life@gmail.com` in production. |
+| `RUHMAYA_OIDC_ISSUER` | `https://accounts.google.com` | Approved OpenID Connect issuer for customer sign-in. |
+| `RUHMAYA_OIDC_CLIENT_ID`, `RUHMAYA_OIDC_CLIENT_SECRET` | Client sign-in OAuth credentials | Separate confidential web client for customer sign-in. |
+| `RUHMAYA_RESEND_API_KEY` | Render secret | Resend sending key for the approved sender domain. |
+| `RUHMAYA_MAIL_FROM` | `RUHMAYA <booking@staging.ruhmaya.life>` | Address on the Resend-verified sender domain. |
 | `RUHMAYA_CALENDAR_ID` | `primary` | Calendar used by the staging organizer. |
 | `RUHMAYA_CALENDAR_CLIENT_ID`, `RUHMAYA_CALENDAR_CLIENT_SECRET`, `RUHMAYA_CALENDAR_REFRESH_TOKEN` | Organizer OAuth credentials | Use the organizer’s Calendar OAuth grant when the module uses the built-in Calendar adapter. |
 | `RUHMAYA_SUBMISSION_POLICY` | `{"intakeRetention":{"days":30,"ownerDeletion":true}}` | Enable Client Onboarding Form submissions with an approved retention policy. |
 
-In the deployment module, set the following values in `booking.policy`. Keep the existing policy’s eligibility and change rules.
+The compiled deployment module sets the following values in `booking.policy`.
 
 | Policy value | Example | Purpose |
 | --- | --- | --- |
@@ -26,14 +33,17 @@ In the deployment module, set the following values in `booking.policy`. Keep the
 | `reviewWindowMinutes` | `1440` | Review window after receipt upload. An available slot can be held during review. |
 | `reminderBeforeMinutes` | `[1440, 120, 60]` | Queue a client reminder 24 hours, 2 hours, and 1 hour before each session when those times are still ahead. |
 
-1. Provision the owner account, client sign-in, Calendar access, and the mail provider. Use verified client email addresses for notices. Follow the existing adapter setup instructions. [Backend operations](backend-operations.md#booking-and-aladin-integrations)
-2. Build and start the server with the staging configuration. Check that `GET /healthz` returns `200` and `{"status":"ok"}`.
-3. Check the startup log. A missing `RUHMAYA_ORIGIN`, `MONGODB_URI`, or required booking mail provider stops startup. A missing `RUHMAYA_OWNER_EMAIL` produces one warning and owner copies are disabled.
-4. Keep existing outbox rows when deploying the reminder policy. The new offsets apply when a session is confirmed or rescheduled. Deploying the policy keeps existing queued reminders and their due times. It does not bulk-add notices to existing bookings.
+1. Set `RUHMAYA_ORIGIN` to the exact HTTPS origin customers use, with no path. For a Vercel frontend, use its staging origin and proxy all `/api/*` requests, including the OIDC callback, to the staging Render service under that same browser origin. When using the frontend built and served by Render, use the Render origin. [Vercel external rewrites](https://vercel.com/docs/routing/rewrites#rewrites-to-external-origins)
+2. Choose an OpenID Connect issuer with HTTPS discovery, signed ID tokens, PKCE S256, and an `email_verified` claim for the client's email. For Google, create a dedicated **Web application** OAuth client and add approved staging test users as applicable. Register the exact redirect URI `<RUHMAYA_ORIGIN>/api/callbacks/client-sign-in`. Create a separate Calendar organizer OAuth client and grant it access to the staging calendar. [Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect) · [Calendar setup](backend-operations.md#booking-and-aladin-integrations)
+3. Configure Resend with a verified sender domain and test inboxes. Email activity reports provider acceptance. Verify delivery in the test inbox and Resend dashboard. The adapter reuses the outbox ID on retry and stops provider submissions 23 hours after the first attempt because Resend keeps keys for 24 hours. After an extended outage, reconcile unacknowledged sends in Resend before arranging any manual resend. [Resend idempotency keys](https://resend.com/changelog/idempotency-keys)
+4. Deploy and check `GET /healthz` for `200` and `{"status":"ok"}`. Check `GET /api/public/client-access` for `signInPath: "/api/public/client-sign-in"`. Start client sign-in from a booking or at `/client/sign-in`. Sign in as the owner at `/staff/sign-in` and check schedule access. Missing required provider settings stop module configuration. A missing `RUHMAYA_OWNER_EMAIL` generates a warning and disables owner copies.
+5. Keep existing outbox rows when deploying the reminder policy. Existing reminders keep their due times. The three offsets apply to new confirmations and reschedules.
+
+The staging policy uses the existing four-week Self Discovery spacing on initial booking and allows rescheduling or cancelling upcoming sessions. The owner can use the existing lost-slot resolution action to place an approved payment into future slots. Confirm these change rules before using the staging module in production.
 
 ## Set the business schedule
 
-Sign in as the owner. Read `GET /api/owner/booking/schedule` to get the current `noticeMinutes` and `horizonDays`. Send the following schedule to `PUT /api/owner/booking/schedule` with those two values included. On a fresh database, use the deployment’s approved notice and booking horizon.
+Sign in as the owner. Read `GET /api/owner/booking/schedule` to get the current `noticeMinutes` and `horizonDays`. Send the following schedule to `PUT /api/owner/booking/schedule` with those two values included. On a fresh database, use the deployment’s approved notice and booking horizon. Public availability for `clarity-online` requires `from` and `to` timestamps with offsets. For a valid range, a `404 NOT_FOUND` while the service is listed indicates Booking did not mount. A `503 booking_schedule_unconfigured` means Booking mounted and needs the owner to save a schedule.
 
 ```json
 {
@@ -70,6 +80,8 @@ node --import ./server/register-tsx.mjs --test client/test/e2e/booking.mjs
 ```
 
 The browser test uses loopback servers, a controlled clock, synthetic payment proof, and fixture Calendar and mail providers. To use an installed Chromium-compatible browser, set `RUHMAYA_TEST_CHROMIUM` to its executable. For MongoDB-backed verification, set `RUHMAYA_BOOKING_TEST_MONGO` and `RUHMAYA_TEST_MONGODB_URI` to a disposable replica set before running the server suite. Check that its booking concurrency and deployment tests ran. The other database-backed suites use `BRAINER_TEST_MONGODB_URI` and `RUHMAYA_TEST_MONGOD`.
+
+After building, set `RUHMAYA_TEST_MONGODB_URI` to a disposable replica set and run `RUHMAYA_TEST_RENDER_BUILD=1 node --import ./server/register-tsx.mjs --test server/test/render-deployment.test.ts`. This starts the compiled Render module, checks authenticated routes, signs in using a signed OIDC fixture, saves a schedule, and approves a synthetic UPI receipt through the real Calendar and Resend adapters with fixture provider responses.
 
 ### Staging checklist
 

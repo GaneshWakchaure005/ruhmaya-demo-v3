@@ -164,6 +164,8 @@ function Header({ access }: { access: Audience }) {
   const exit = useFormAction();
   const clientAccess = useResource(async signal => client.status === 'ready'
     ? api<ClientAccess | null>('/api/public/client-access', { signal }) : null, client.status);
+  const localClientSignIn = clientAccess.data?.signInPath === '/client/sign-in';
+  const clientSignOutPath = clientAccess.data?.signOutPath ?? (localClientSignIn ? '/api/public/accounts/logout' : undefined);
   const workspace = (access === 'staff' || access === 'owner') && staff.status === 'ready';
   const current = (href: string) => navigation.pathname === href || (href !== '/' && navigation.pathname.startsWith(href + '/'));
   const BrandLink = current(paths.home) ? 'a' : Link;
@@ -199,10 +201,10 @@ function Header({ access }: { access: Audience }) {
                 await signOut(signal);
                 navigation.navigate(paths.signIn, true);
               })}>{exit.pending ? 'Signing out…' : 'Sign out'}</Action>
-            </> : client.status === 'ready' && clientAccess.data?.signInPath === '/client/sign-in' ?
+            </> : client.status === 'ready' && clientSignOutPath ?
               <Action tone="secondary" disabled={exit.pending} onClick={() => void exit.perform(async signal => {
-                await api('/api/public/accounts/logout', { method: 'POST', signal });
-                window.location.replace('/client/sign-in');
+                await api(clientSignOutPath, { method: 'POST', signal });
+                window.location.replace(localClientSignIn ? '/client/sign-in' : paths.services);
               })}>Sign out</Action> : exit.pending ? <span role="status">Signing out…</span>
               : <Link className="rm-btn rm-header-cta" href={paths.services}>Begin your journey</Link>}
           </div>
