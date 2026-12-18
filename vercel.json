@@ -1,7 +1,8 @@
 {
+  "outputDirectory": "server/dist/ruhmaya-client",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|api/|.*\\.[^/]+$).*)",
       "destination": "/ruhmaya.html"
     }
   ]
