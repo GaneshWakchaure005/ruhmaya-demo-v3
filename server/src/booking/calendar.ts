@@ -283,11 +283,17 @@ export class CalendarSync<P> {
   }
 
   private async queueMeetNotices(data: BookingData, purchase: Awaited<ReturnType<typeof getPurchase>>, session: Appointment) {
-    const refreshed = new Set([
-      ...await this.email.queueNotice(data, purchase, session, 'confirmation', true),
-      ...await this.email.queueNotice(data, purchase, session, 'rescheduled', true),
-    ]);
-    await this.email.queueNotice(data, purchase, session, 'meet_ready', false, refreshed);
+    const { joinUrl } = session.calendar;
+    if (!joinUrl) return;
+    await this.email.queueNotice(data, purchase, session, 'confirmation', true);
+    await this.email.queueNotice(data, purchase, session, 'rescheduled', true);
+    const existing = await data.find('email', {
+      'booking.sessionId': session._id, 'booking.revision': session.revision,
+      'booking.kind': { $in: ['confirmation', 'rescheduled', 'meet_ready'] },
+      status: { $in: ['queued', 'sending', 'accepted', 'delivered'] },
+    });
+    const alreadyHasLink = new Set(existing.filter(mail => mail.text.includes(joinUrl)).map(mail => mail.to));
+    await this.email.queueNotice(data, purchase, session, 'meet_ready', false, alreadyHasLink);
     await this.email.queueNotice(data, purchase, session, 'reminder');
   }
 

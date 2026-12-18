@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { createMongoBookingStore, day, minute } from '../src/booking/index.js';
-import type { CalendarInput, Draft } from '../src/booking/index.js';
+import type { CalendarInput, CalendarResult, Draft } from '../src/booking/index.js';
 import { logger } from '../src/brainer/observe.js';
 import { createRuhmayaApp } from '../src/ruhmaya/app.js';
 import { hashStaffPassword } from '../src/ruhmaya/staff.js';
@@ -43,13 +43,15 @@ async function error(response: Response, status: number, code: string) {
   assert.equal(body.error.body, undefined);
 }
 
-async function fixture(t: TestContext, uri?: string) {
+async function fixture(t: TestContext, uri?: string, runWorker = false) {
   let now = initialTime;
+  let onlineMeeting: CalendarResult = { meet: 'ready', joinUrl: meetUrl };
   const clients = new Map([['fixture-client', randomUUID()], ['fixture-other', randomUUID()]]);
   const memory = uri ? undefined : memoryStore();
   const calendarCalls: CalendarInput[] = [];
   const events = new Map<string, CalendarInput>();
   const mail: (Draft & { id: string })[] = [];
+  const mailEvents = new EventEmitter();
   const host = await createRuhmayaApp({
     env: {
       BRAINER_MODE: uri ? 'production' : 'memory',
@@ -77,7 +79,7 @@ async function fixture(t: TestContext, uri?: string) {
     },
     booking: {
       store: memory,
-      worker: false,
+      worker: runWorker ? {} : false,
       now: () => now,
       online: id => !id.endsWith('-in-person'),
       clientEmail: async client => client.id === clients.get('fixture-client') ? clientEmail : 'other@example.test',
@@ -94,13 +96,14 @@ async function fixture(t: TestContext, uri?: string) {
         async sync(input) {
           calendarCalls.push(input);
           events.set(input.eventId, input);
-          return input.online ? { meet: 'ready', joinUrl: meetUrl } : { meet: 'not_requested' };
+          return input.online ? onlineMeeting : { meet: 'not_requested' };
         },
         async cancel(input) { events.delete(input.eventId); },
       },
       mail: {
         async send(draft) {
           mail.push(draft);
+          mailEvents.emit('sent');
           return { providerMessageId: draft.id };
         },
       },
@@ -189,6 +192,12 @@ async function fixture(t: TestContext, uri?: string) {
   return {
     request, write, signIn, owner, client, other, store, detail, create, start, upload, review, result, events, calendarCalls, mail,
     purchasePath, staffPath,
+    setOnlineMeeting(meeting: CalendarResult) { onlineMeeting = meeting; },
+    async waitForMail(predicate: (draft: Draft) => boolean, count: number) {
+      const signal = AbortSignal.timeout(3000);
+      while (mail.filter(predicate).length < count) await once(mailEvents, 'sent', { signal });
+      return mail.filter(predicate);
+    },
     async settings(includeAddress = true) {
       const { revision } = await json(await request(settingsApi, { headers: owner }), 200);
       await json(await write(settingsApi, {
@@ -251,7 +260,7 @@ async function assertConfirmed(f: Fixture, purchaseId: string, times: number[]) 
   assert(notices.every(notice => f.mail.filter(sent => sent.id === notice._id).length === 1));
   const reminders = await f.notices(purchaseId, 'reminder');
   assert.deepEqual(reminders.map(reminder => reminder.dueAt).sort(), times.flatMap(time => [
-    time - day, time - 120 * minute,
+    time - day, time - 120 * minute, time - 60 * minute,
   ]).sort());
   assert(reminders.every(reminder => reminder.status === 'queued' && reminder.to === clientEmail));
   return { detail, notices, reminders };
@@ -300,6 +309,68 @@ test('clarity online goes end to end from booking to reminders', async t => {
   await onlineFlow(f);
 });
 
+test('the approval worker sends one confirmation and follows up when Meet becomes ready', async t => {
+  const f = await fixture(t, undefined, true);
+  f.setOnlineMeeting({ meet: 'pending' });
+  await f.settings();
+  const { purchaseId, attemptId } = await awaitingReview(f, 'clarity-online');
+  const decision = '/api/owner/booking/purchases/' + purchaseId + '/attempts/' + attemptId + '/review';
+  await json(await f.write(decision, { decision: 'approve' }, f.owner), 200);
+
+  const confirmations = await f.waitForMail(draft => /session is confirmed|^Session confirmed/.test(draft.subject), 2);
+  assert.deepEqual(confirmations.map(draft => draft.to).sort(), [clientEmail, ownerEmail]);
+  assert(confirmations.every(draft => draft.text.includes('Your Google Meet link will follow in a separate email.') &&
+    /6 January 2027.*12:00.*IST/.test(draft.text) && !draft.text.includes(meetUrl)));
+  const [session] = (await f.result(purchaseId)).sessions;
+  assert.equal(session.status, 'confirmed');
+  assert.equal(session.meetStatus, 'pending');
+  assert.equal(session.joinUrl, undefined);
+
+  f.setOnlineMeeting({ meet: 'ready', joinUrl: meetUrl });
+  await f.advance(1);
+  const followUps = () => f.mail.filter(draft => draft.subject === 'Your Google Meet link for RUHMAYA');
+  assert.deepEqual(followUps().map(draft => draft.to).sort(), [clientEmail, ownerEmail]);
+  assert(followUps().every(draft => draft.text.includes(meetUrl) && draft.html?.includes(`href="${meetUrl}"`)));
+  assert.equal((await f.result(purchaseId)).sessions[0].joinUrl, meetUrl);
+
+  await json(await f.write(decision, { decision: 'approve' }, f.owner), 200);
+  const retry = '/api/owner/booking/sessions/' + session.sessionId + '/calendar/retry';
+  f.setOnlineMeeting({ meet: 'pending' });
+  assert.equal((await f.write(retry, {}, f.owner)).status, 204);
+  await f.drain();
+  f.setOnlineMeeting({ meet: 'ready', joinUrl: meetUrl });
+  await f.advance(1);
+  assert.equal(followUps().length, 2);
+
+  const replacement = 'https://meet.google.com/def-ghij-klm';
+  f.setOnlineMeeting({ meet: 'ready', joinUrl: replacement });
+  assert.equal((await f.write(retry, {}, f.owner)).status, 204);
+  await f.drain();
+  assert.equal(followUps().length, 4);
+  assert.deepEqual(followUps().filter(draft => draft.text.includes(replacement)).map(draft => draft.to).sort(), [clientEmail, ownerEmail]);
+  assert.equal(f.events.size, 1);
+  assert.equal(new Set(f.calendarCalls.map(call => call.eventId)).size, 1);
+  assert.equal(f.mail.filter(draft => /session is confirmed|^Session confirmed/.test(draft.subject)).length, 2);
+});
+
+test('Calendar recovery does not resend a Meet link already included in confirmation', async t => {
+  const f = await fixture(t);
+  await f.settings();
+  const { purchaseId } = await onlineFlow(f);
+  const [session] = (await f.result(purchaseId)).sessions;
+
+  f.setOnlineMeeting({ meet: 'pending' });
+  const retry = '/api/owner/booking/sessions/' + session.sessionId + '/calendar/retry';
+  assert.equal((await f.write(retry, {}, f.owner)).status, 204);
+  await f.drain();
+  f.setOnlineMeeting({ meet: 'ready', joinUrl: meetUrl });
+  await f.advance(1);
+
+  assert.equal((await f.result(purchaseId)).sessions[0].joinUrl, meetUrl);
+  assert.equal(f.events.size, 1);
+  assert(!f.mail.some(draft => draft.subject === 'Your Google Meet link for RUHMAYA'));
+});
+
 test('clarity in person has an address and no meet link', async t => {
   const f = await fixture(t);
   await f.settings();
@@ -313,6 +384,7 @@ test('clarity in person has an address and no meet link', async t => {
   assert.equal(detail.sessions[0].calendar.conferenceRequestId, undefined);
   assert.equal(f.calendarCalls.length, 1);
   assert.equal(f.calendarCalls[0].online, false);
+  assert(notices.every(notice => /6 January 2027.*12:00.*IST/.test(notice.text) && notice.html?.includes(address)));
   assert([...notices, ...reminders].every(notice => notice.text.includes(address) && !/meet\.google\.com|Google Meet/.test(notice.text)));
 });
 
@@ -573,7 +645,7 @@ test('mongo flow commits once under concurrent approve', { skip: !mongoUri }, as
   assert.equal((await f.store.find('receipts', { purchaseId })).length, 1);
 });
 
-test('mongo clarity online confirms a manual payment and keeps both reminders', { skip: !mongoUri }, async t => {
+test('mongo clarity online confirms a manual payment and keeps all three reminders', { skip: !mongoUri }, async t => {
   const f = await fixture(t, mongoUri);
   await f.settings();
   await onlineFlow(f, { serviceId: 'clarity' });

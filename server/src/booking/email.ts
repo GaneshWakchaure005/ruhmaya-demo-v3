@@ -145,13 +145,12 @@ export class Email<P> {
   }
 
   async queueNotice(data: BookingData, purchase: Purchase, session: Appointment, kind: BookingNoticeKind, refreshOnly = false, skip = new Set<string>()) {
-    const updated = new Set<string>();
     const { notices, ownerEmail, reminderBeforeMinutes } = this.deps.policy;
-    if (!notices) return updated;
+    if (!notices) return;
     const now = this.now();
     let timings: { before?: number; dueAt: number; legacy?: MailRecord }[] = [{ dueAt: now }];
     if (kind === 'reminder') {
-      if (!reminderBeforeMinutes) return updated;
+      if (!reminderBeforeMinutes) return;
       const [legacy] = await data.find('email', {
         'booking.sessionId': session._id, 'booking.revision': session.revision, 'booking.kind': kind,
         'booking.reminderBeforeMinutes': { $exists: false }, to: purchase.buyer.email,
@@ -162,7 +161,7 @@ export class Email<P> {
         : reminderBeforeMinutes.map(before => ({ before, dueAt: session.start - before * minute }));
       timings = timings.filter(({ dueAt, legacy }) => dueAt > now &&
         (!legacy || (legacy.status === 'queued' && legacy.attempts.length === 0)));
-      if (!timings.length) return updated;
+      if (!timings.length) return;
     }
     const format = new Intl.DateTimeFormat('en-IN', { timeZone: session.zone, dateStyle: 'long', timeStyle: 'short' });
     const programmeSessions = [];
@@ -210,7 +209,8 @@ export class Email<P> {
       for (const { recipientKey, draft } of drafts) {
         if (skip.has(draft?.to)) continue;
         const key = ['booking', session._id, session.revision, kind, recipientKey];
-        const id = legacy?._id ?? hash(before === undefined ? key : [...key, before]);
+        const discriminator = kind === 'meet_ready' ? notice.joinUrl : before;
+        const id = legacy?._id ?? hash(discriminator === undefined ? key : [...key, discriminator]);
         const existing = legacy ?? await data.get('email', id);
         if (refreshOnly && !existing) continue;
         if (existing && ((!refreshOnly && kind !== 'reminder') || existing.status !== 'queued' || existing.attempts.length > 0)) continue;
@@ -229,10 +229,8 @@ export class Email<P> {
             includesJoiningDetails: Boolean(notice.joinUrl && message.text.includes(notice.joinUrl)),
           },
         });
-        updated.add(message.to);
       }
     }
-    return updated;
   }
 
   async queuePaymentNotice(data: BookingData, purchase: Purchase, attempt: PaymentAttempt, kind: PaymentNoticeKind): Promise<void> {

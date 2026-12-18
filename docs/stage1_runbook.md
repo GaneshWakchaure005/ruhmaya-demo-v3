@@ -22,13 +22,14 @@ In the deployment module, set the following values in `booking.policy`. Keep the
 
 | Policy value | Example | Purpose |
 | --- | --- | --- |
-| `unpaidMinutes` | `30` | Time to upload the first receipt before the unpaid hold expires. |
-| `reviewWindowMinutes` | `1440` | Extend the hold for review when the client uploads a receipt. |
-| `reminderBeforeMinutes` | `[1440, 120]` | Queue a reminder one day and two hours before each session when those times are still ahead. |
+| `unpaidMinutes` | `30` | Initial slot reservation. The checkout deadline can allow receipt uploads after this hold lapses. |
+| `reviewWindowMinutes` | `1440` | Review window after receipt upload. An available slot can be held during review. |
+| `reminderBeforeMinutes` | `[1440, 120, 60]` | Queue a client reminder 24 hours, 2 hours, and 1 hour before each session when those times are still ahead. |
 
 1. Provision the owner account, client sign-in, Calendar access, and the mail provider. Use verified client email addresses for notices. Follow the existing adapter setup instructions. [Backend operations](backend-operations.md#booking-and-aladin-integrations)
 2. Build and start the server with the staging configuration. Check that `GET /healthz` returns `200` and `{"status":"ok"}`.
 3. Check the startup log. A missing `RUHMAYA_ORIGIN`, `MONGODB_URI`, or required booking mail provider stops startup. A missing `RUHMAYA_OWNER_EMAIL` produces one warning and owner copies are disabled.
+4. Keep existing outbox rows when deploying the reminder policy. The new offsets apply when a session is confirmed or rescheduled. Deploying the policy keeps existing queued reminders and their due times. It does not bulk-add notices to existing bookings.
 
 ## Set the business schedule
 
@@ -52,24 +53,34 @@ Check that a free weekday offers 12:00, 1:00, 2:00, 3:00, and 4:00 pm IST. Check
 
 ## Owner first-time setup
 
-1. Open **Owner Area → Payment settings** and enter the staging UPI ID and payee name. Use a UPI account approved for receiving the staging test payment.
-2. Upload its PNG or JPEG QR image (up to 2 MiB). Preview it and check that it resolves to the same payee and UPI ID.
-3. Enter the in-person session address and save. An in-person booking becomes available after an address is set.
-4. Open the public payment settings response at `/api/ruhmaya/payment-settings` and check that `available` and `inPersonAvailable` are true. Open the returned `qrUrl` and check the image.
+1. Sign in as an owner. Read the settings and revision using `GET /api/ruhmaya/staff/payment-settings`. Use `PUT` on that route to save the revision, UPI ID, payee name, and the in-person address if offered.
+2. Use `PUT /api/ruhmaya/staff/payment-settings/qr` with a raw PNG or JPEG image up to 2 MiB. Use a fixture QR for a simulated payment. For a separately authorized test transfer, verify the QR resolves to the approved staging payee and UPI ID.
+3. Check `GET /api/ruhmaya/payment-settings` reports `available` and, if the address was set, `inPersonAvailable`. Open its `qrUrl` and check the image.
 
-Review this runbook with the project owner before making the real payment. Use a staging deployment that includes the booking, payment, onboarding and Owner Area screens.
+## Release verification
 
-## Test a real ₹1 UPI payment
+From the repository root, run:
 
-- [ ] In **Owner Area → Services**, record the current Clarity Online price. Temporarily set it to ₹1 (100 paise) and verify the staging booking page shows ₹1.
-- [ ] In a separate browser session, sign in as a test client and select a slot more than 24 hours ahead. Confirm the quote is ₹1 and the booking is held.
-- [ ] Open the QR in a UPI app. Verify the payee and ₹1 amount, enter the `RM-…` reference in the payment note, and pay once.
-- [ ] Upload the receipt on staging. Check that the client sees the receipt acknowledgment and that the owner’s test inbox receives a receipt-to-verify message.
-- [ ] Complete the Client Onboarding Form with test answers and return to the booking result.
-- [ ] In **Owner Area → Bookings → To verify**, open the receipt and compare the ₹1 amount and reference with the actual payment before approving it.
-- [ ] Check that the same booking shows **Confirmed**. Open the staging Calendar and verify there is one event with the correct time and a working Google Meet link.
-- [ ] Check the confirmation in both the client and owner inboxes. Verify the time in IST and the Meet link in both messages. Check that the booking has a 24-hour and a 2-hour client reminder queued.
-- [ ] Restore the original offer price even if the test stops early. Reload the public offer and confirm the original price is back.
+```sh
+npm run check
+npm test
+npm run build
+npx playwright install chromium --only-shell
+node --import ./server/register-tsx.mjs --test client/test/e2e/booking.mjs
+```
+
+The browser test uses loopback servers, a controlled clock, synthetic payment proof, and fixture Calendar and mail providers. To use an installed Chromium-compatible browser, set `RUHMAYA_TEST_CHROMIUM` to its executable. For MongoDB-backed verification, set `RUHMAYA_BOOKING_TEST_MONGO` and `RUHMAYA_TEST_MONGODB_URI` to a disposable replica set before running the server suite. Check that its booking concurrency and deployment tests ran. The other database-backed suites use `BRAINER_TEST_MONGODB_URI` and `RUHMAYA_TEST_MONGOD`.
+
+### Staging checklist
+
+Use isolated test accounts, a test calendar, and test inboxes. Use synthetic proof for an isolated staging booking. A real transfer requires separate authorization. If authorized, use an approved test QR, match the transaction against the receiving account, and restore any temporary offer price after the test.
+
+- [ ] Sign in separately as the client and owner. Select a slot more than 24 hours ahead. Verify the hold and checkout deadlines, quoted amount, validated QR, payee, and reference. Upload test proof and confirm it appears in **Bookings → To verify**.
+- [ ] Reject the fixture proof and follow the link from the client inbox back to the same purchase. Upload corrected proof. Approve twice and verify one effective confirmation and one Calendar event per session.
+- [ ] Check the confirmed time in IST in the client and owner inboxes. For online bookings, join the actual Meet as a test client. If Calendar returns the link later, verify the existing follow-up. For in-person bookings, check the configured address in the confirmation.
+- [ ] Check the outbox or **Email activity** for due times at 24 hours, 2 hours, and 1 hour before the session. Verify inbox delivery for the one-hour reminder. Approving after a reminder time has passed should skip that reminder.
+- [ ] Reschedule and verify the pending reminders now use the new session time. Cancel before the next reminder and verify it stays suppressed. Check that repeated worker runs do not duplicate sends.
+- [ ] Verify that an approved payment for a lost slot appears in **Needs resolution**. Check that it did not create a conflicting Calendar event or send a confirmation.
 
 ## Roll back
 

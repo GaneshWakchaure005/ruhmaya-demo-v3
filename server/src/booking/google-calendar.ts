@@ -308,7 +308,7 @@ export function createGoogleCalendar(options: GoogleCalendarOptions): Calendar {
           end: interval?.end,
           timeZone: item.start?.timeZone ?? page.timeZone,
           summary: item.summary,
-          meetUrl: conferenceLink(item) ?? safeMeetLink(item.hangoutLink),
+          meetUrl: conferenceLink(item),
           etag: item.etag,
           updatedAt: Number.isFinite(updatedAt) ? updatedAt : undefined,
           sessionId: item.extendedProperties?.private?.ruhmayaSessionId,
@@ -391,14 +391,17 @@ function safeMeetLink(uri?: string) {
   if (!uri) return undefined;
   try {
     const parsed = new URL(uri);
-    if (parsed.protocol === 'https:' && parsed.hostname === 'meet.google.com') return parsed.href;
+    if (parsed.protocol === 'https:' && parsed.hostname === 'meet.google.com' && !parsed.username && !parsed.password) {
+      return parsed.href;
+    }
   } catch {
     return undefined;
   }
 }
 
 function conferenceLink(event: GoogleEvent) {
-  return event.conferenceData?.entryPoints?.find(point => point.entryPointType === 'video')?.uri;
+  const entry = event.conferenceData?.entryPoints?.find(point => point.entryPointType === 'video');
+  return safeMeetLink(entry?.uri) ?? safeMeetLink(event.hangoutLink);
 }
 
 function meeting(event: GoogleEvent, input: CalendarInput): CalendarResult {

@@ -503,6 +503,12 @@ test('Google Calendar adapter recovers an ambiguous insert with one event and ch
   const newRequest = { ...input, conferenceRequestId: 'conference-2' };
   assert.deepEqual(await google.sync(newRequest), { meet: 'pending' });
   assert.equal(event!.conferenceData.createRequest.requestId, 'conference-2');
+  event!.conferenceData.entryPoints = [{ entryPointType: 'video', uri: 'https://unrelated.example/meeting' }];
+  event!.hangoutLink = 'https://user@meet.google.com/abc-defg-hij';
+  assert.deepEqual(await google.sync(newRequest), { meet: 'pending' });
+  event!.hangoutLink = 'https://meet.google.com/abc-defg-hij';
+  assert.deepEqual(await google.sync(newRequest), { meet: 'ready', joinUrl: event!.hangoutLink });
+  assert.equal(inserts, 1);
   event!.conferenceData.entryPoints = [{ entryPointType: 'video', uri: 'https://meet.google.com/aaa-bbbb-ccc' }];
   const moved = { ...newRequest, revision: 2, start: start + minute, end: input.end + minute };
   assert.deepEqual(await google.sync(moved), { meet: 'ready', joinUrl: 'https://meet.google.com/aaa-bbbb-ccc' });

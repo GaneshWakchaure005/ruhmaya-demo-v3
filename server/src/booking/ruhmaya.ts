@@ -170,7 +170,7 @@ export async function createRuhmayaBookingFeature(host: FeatureServices, options
     staffActorId: principal => principal ? actorOf(principal).id : undefined,
     policy: {
       ...options.policy,
-      reminderBeforeMinutes: options.policy.reminderBeforeMinutes ?? [1440, 120],
+      reminderBeforeMinutes: options.policy.reminderBeforeMinutes ?? [1440, 120, 60],
       notices: options.policy.notices ?? defaults.notices,
       paymentNotice: options.policy.paymentNotice ?? defaults.paymentNotice,
     },

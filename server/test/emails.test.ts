@@ -39,7 +39,7 @@ const hash = (parts: unknown[]) => createHash('sha256').update(JSON.stringify(pa
 
 async function emailFixture(owner: string | undefined = ownerEmail) {
   const f = await setup();
-  Object.assign(f.dependencies.policy, { ...templates, ownerEmail: owner, reminderBeforeMinutes: [1440, 120] });
+  Object.assign(f.dependencies.policy, { ...templates, ownerEmail: owner, reminderBeforeMinutes: [1440, 120, 60] });
   return f;
 }
 
@@ -56,7 +56,7 @@ async function reminders(f: Awaited<ReturnType<typeof emailFixture>>, sessionId:
   return f.store.find('email', { 'booking.sessionId': sessionId, 'booking.kind': 'reminder' }, { sort: { dueAt: 1 } });
 }
 
-test('two reminders are queued at 24 hours and 2 hours before each session', async () => {
+test('three reminders are queued at 24 hours, 2 hours, and 1 hour before each session', async () => {
   const f = await emailFixture();
   const result = await confirm(f, 2 * 1440);
   const { sessionId } = result.sessions[0];
@@ -64,7 +64,7 @@ test('two reminders are queued at 24 hours and 2 hours before each session', asy
   await f.calendar.runDue();
   const queued = await reminders(f, sessionId);
   assert.deepEqual(queued.map(mail => [mail.booking?.reminderBeforeMinutes, mail.dueAt, mail.status]), [
-    [1440, start - day, 'queued'], [120, start - 120 * minute, 'queued'],
+    [1440, start - day, 'queued'], [120, start - 120 * minute, 'queued'], [60, start - 60 * minute, 'queued'],
   ]);
   for (const mail of queued) {
     assert.equal(mail._id, hash(['booking', sessionId, revision, 'reminder', 'visitor', mail.booking?.reminderBeforeMinutes]));
@@ -72,12 +72,66 @@ test('two reminders are queued at 24 hours and 2 hours before each session', asy
   }
 });
 
-test('a session confirmed 3 hours ahead gets only the 2 hour reminder; 30 minutes ahead gets none', async () => {
-  for (const [ahead, offsets] of [[180, [120]], [60, []], [30, []]] as const) {
+test('confirmation queues only reminders whose scheduled time is still ahead', async () => {
+  for (const [ahead, offsets] of [[180, [120, 60]], [120, [60]], [90, [60]], [60, []], [30, []]] as const) {
     const f = await emailFixture();
     const result = await confirm(f, ahead);
     assert.deepEqual((await reminders(f, result.sessions[0].sessionId)).map(mail => mail.booking?.reminderBeforeMinutes), offsets);
   }
+});
+
+test('enabling the one-hour reminder preserves previously queued reminders', async () => {
+  const f = await emailFixture();
+  f.dependencies.policy.reminderBeforeMinutes = [1440, 120];
+  const { sessions: [{ sessionId }] } = await confirm(f, 2 * 1440);
+  await f.calendar.runDue();
+  const queued = await reminders(f, sessionId);
+  assert.equal(queued.length, 2);
+
+  const restarted = createBooking(f.store, {
+    ...f.dependencies, policy: { ...f.dependencies.policy, reminderBeforeMinutes: [1440, 120, 60] },
+  });
+  await restarted.email.runDue();
+  assert.deepEqual(await reminders(f, sessionId), queued);
+});
+
+test('each reminder sends at its due time and an ambiguous one-hour send retries under the same ID', async () => {
+  const f = await emailFixture();
+  const { sessions: [{ sessionId }] } = await confirm(f, 2 * 1440);
+  await f.calendar.runDue();
+  const queued = await reminders(f, sessionId);
+  const oneHour = queued.at(-1)!;
+  const provider = f.dependencies.mail!;
+  let timedOut = false;
+  f.dependencies.mail = {
+    ...provider,
+    async send(draft, signal) {
+      const receipt = await provider.send(draft, signal);
+      if (draft.id === oneHour._id && !timedOut) {
+        timedOut = true;
+        throw new Error('Timed out after provider acceptance');
+      }
+      return receipt;
+    },
+  };
+  for (const reminder of queued) {
+    f.setClock(reminder.dueAt - 1);
+    await f.email.runDue();
+    assert(!f.sent.has(reminder._id));
+    f.setClock(reminder.dueAt);
+    await Promise.all([f.email.runDue(), f.email.runDue()]);
+    assert.equal(f.sent.get(reminder._id)?.to, visitorEmail);
+  }
+  assert(timedOut);
+  assert.equal((await f.store.get('email', oneHour._id))?.status, 'queued');
+  f.setClock(oneHour.dueAt + minute);
+  const restarted = createBooking(f.store, f.dependencies);
+  await Promise.all([restarted.email.runDue(), f.email.runDue()]);
+  const delivered = await reminders(f, sessionId);
+  assert.deepEqual(delivered.map(mail => [mail.status, mail.attempts.length]), [
+    ['accepted', 1], ['accepted', 1], ['accepted', 2],
+  ]);
+  assert.equal([...f.sent.values()].filter(mail => mail.subject.includes('starts in 1 hour')).length, 1);
 });
 
 test('a reminder queued before the ID change stays a single delivery when Calendar refreshes it', async () => {
@@ -100,13 +154,13 @@ test('a reminder queued before the ID change stays a single delivery when Calend
   assert.match(refreshed.text, /https:\/\/meet\.google\.com\//);
 });
 
-test('self discovery queues both reminders for each of the 4 sessions', async () => {
+test('self discovery queues all three reminders for each of the 4 sessions', async () => {
   const f = await emailFixture();
   const times = Array.from({ length: 4 }, (_, index) => start + index * 7 * day);
   const result = await confirm(f, 2 * 1440, times, 'discovery');
   assert.equal(result.sessions.length, 4);
   for (const [{ sessionId }, time] of result.sessions.map((session, index) => [session, times[index]] as const)) {
-    assert.deepEqual((await reminders(f, sessionId)).map(mail => mail.dueAt), [time - day, time - 120 * minute]);
+    assert.deepEqual((await reminders(f, sessionId)).map(mail => mail.dueAt), [time - day, time - 120 * minute, time - 60 * minute]);
   }
 });
 
@@ -118,7 +172,7 @@ test('reschedule cancels old reminders and queues new ones; cancel removes queue
   await f.booking.reschedule('staff', sessionId, moved);
   const after = await reminders(f, sessionId);
   assert.deepEqual(after.filter(mail => mail.status === 'cancelled').map(mail => mail._id), original.map(mail => mail._id));
-  assert.deepEqual(after.filter(mail => mail.status === 'queued').map(mail => mail.dueAt), [moved - day, moved - 120 * minute]);
+  assert.deepEqual(after.filter(mail => mail.status === 'queued').map(mail => mail.dueAt), [moved - day, moved - 120 * minute, moved - 60 * minute]);
   for (const kind of ['rescheduled', 'cancelled']) {
     if (kind === 'cancelled') await f.booking.cancel('staff', sessionId);
     const copies = await f.store.find('email', { 'booking.sessionId': sessionId, 'booking.kind': kind, status: 'queued' });
@@ -195,7 +249,7 @@ test('RUHMAYA deployment defaults use the configured origin, owner email, and re
   const copies = await f.store.find('email', { 'booking.kind': 'confirmation' });
   assert.deepEqual(copies.map(mail => mail.to).sort(), [visitorEmail, ownerEmail].sort());
   assert.ok(copies[0].text.includes(`${origin}/onboarding/clarity?purchase=${result.purchaseId}`));
-  assert.deepEqual((await reminders(f, result.sessions[0].sessionId)).map(mail => mail.dueAt), [start - day, start - 120 * minute]);
+  assert.deepEqual((await reminders(f, result.sessions[0].sessionId)).map(mail => mail.dueAt), [start - day, start - 120 * minute, start - 60 * minute]);
 });
 
 test('pending onboarding form adds the form link to confirmation and reminders', async () => {
@@ -208,7 +262,7 @@ test('pending onboarding form adds the form link to confirmation and reminders',
   await f.booking.runDue();
   const link = `${origin}/onboarding/clarity?purchase=${result.purchaseId}`;
   const messages = await f.store.find('email', { to: visitorEmail });
-  assert.equal(messages.length, 3);
+  assert.equal(messages.length, 4);
   assert.ok(messages.every(mail => mail.text.includes(`${onboardingPrompt}\n\n${link}`)));
   const [{ draft }] = await templates.notices(bookingNotice);
   assert.ok(!draft.text.includes(onboardingPrompt));
