@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   calendarBusy, getSchedule, instructorScheduleSchema, instructorSlotChecker,
-  localConflicts, overlaps, scheduleSchema, slotChecker, syncedCalendarConflicts,
+  localConflicts, overlaps, scheduleSchema, slotChecker, slotHoldDeadline, syncedCalendarConflicts,
 } from './availability.js';
 import { BookingError, clientRejectionReason, day, isOnboardingFormPending, minute, purchaseTarget, requireAccess } from './contracts.js';
 import type {
@@ -809,6 +809,7 @@ export class Booking<P> {
     } else if (canCheckout && purchase.attemptIds.length < this.deps.policy.maxPaymentAttempts) {
       nextAction = payment ? 'retry_payment' : 'checkout';
     }
+    const holdUntil = slotHoldDeadline(purchase);
     const view = {
       purchaseId: purchase._id,
       service: { id: purchase.service.id, name: purchase.service.name, sessionCount: purchase.service.sessionCount },
@@ -819,6 +820,7 @@ export class Booking<P> {
         ...(payment?.receipt && { receiptUploadedAt: new Date(payment.receipt.uploadedAt).toISOString() }),
         rejectionReason: clientRejectionReason(payment),
       },
+      ...(holdUntil !== undefined && { holdUntil: new Date(holdUntil).toISOString() }),
       expiresAt: new Date(purchase.expiresAt).toISOString(), sessions: items, nextAction, onboardingFormPending,
     };
     return { current: purchase, payment, view };

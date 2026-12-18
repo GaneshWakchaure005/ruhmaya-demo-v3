@@ -99,9 +99,10 @@ export class BusinessSettingsStore {
     }
   }
 
-  async readQr() {
+  async readQr(version?: string) {
     const record = await this.settings.get(key);
     if (!record?.qrFileId || !record.qrData || !record.qrContentType) throw missing();
+    if (version !== undefined && version !== record.qrFileId) throw missing();
     return {
       bytes: Buffer.from(record.qrData instanceof Binary ? record.qrData.value() : record.qrData),
       contentType: record.qrContentType,

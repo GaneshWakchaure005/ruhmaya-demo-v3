@@ -47,7 +47,8 @@ export async function readPaymentSettings(reader: BookingDependencies<unknown>['
   const settings = await reader?.();
   const upiId = settings?.upiId?.trim();
   const payeeName = settings?.payeeName?.trim();
-  if (upiId && payeeName && settings?.qrFileId?.trim()) return { upiId, payeeName };
+  const qrFileId = settings?.qrFileId?.trim();
+  if (upiId && payeeName && qrFileId) return { upiId, payeeName, qrFileId };
 }
 
 export class Payments<P> {
@@ -137,14 +138,19 @@ export class Payments<P> {
       if (pending) return { attempt: pending, expiresAt: fresh.expiresAt };
       if (fresh.attemptIds.length >= this.deps.policy.maxPaymentAttempts) throw new BookingError(409, 'payment_retries_exhausted');
       if (!fresh.holdsSlot) {
-        // Purchases created before manual payment was enabled can still claim an available slot.
-        for (const id of fresh.sessionIds) {
-          const slot = await data.get('sessions', id);
-          if (!slot || (await localConflicts(data, slot, now, { excludePurchaseId: purchaseId })).length) {
-            throw new BookingError(409, 'slot_unavailable');
+        const lastAttemptId = fresh.attemptIds.at(-1);
+        const lastAttempt = lastAttemptId ? await data.get('payments', lastAttemptId) : undefined;
+        // A rejected late receipt can be retried without taking a slot from a newer booking.
+        if (lastAttempt?.method !== 'manual_upi' || lastAttempt.review?.decision !== 'reject') {
+          // Purchases created before manual payment was enabled can still claim an available slot.
+          for (const id of fresh.sessionIds) {
+            const slot = await data.get('sessions', id);
+            if (!slot || (await localConflicts(data, slot, now, { excludePurchaseId: purchaseId })).length) {
+              throw new BookingError(409, 'slot_unavailable');
+            }
           }
+          fresh.holdsSlot = true;
         }
-        fresh.holdsSlot = true;
       }
       const id = randomUUID();
       const attempt: PaymentAttempt = {
@@ -160,11 +166,12 @@ export class Payments<P> {
     const { attemptId, amountMinor, currency } = attempt;
     const reference = attempt.reference ?? paymentReference(purchaseId);
     if (!settings) return { attemptId, reference, amountMinor, currency, demo: true };
-    const { upiId, payeeName } = settings;
+    const { upiId, payeeName, qrFileId } = settings;
     const minor = BigInt(amountMinor);
     const amount = `${minor / 100n}.${String(minor % 100n).padStart(2, '0')}`;
     const params = new URLSearchParams({ pa: upiId, pn: payeeName, am: amount, cu: 'INR', tn: reference });
-    return { attemptId, reference, amountMinor, currency, upiId, payeeName, qrUrl: '/api/ruhmaya/payment-settings/qr',
+    return { attemptId, reference, amountMinor, currency, upiId, payeeName,
+      qrUrl: '/api/ruhmaya/payment-settings/qr?' + new URLSearchParams({ version: qrFileId }),
       upiLink: 'upi://pay?' + params, expiresAt: new Date(expiresAt).toISOString() };
   }
 

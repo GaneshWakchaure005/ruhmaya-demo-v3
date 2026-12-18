@@ -57,7 +57,7 @@ test('start returns UPI id, payee, amount, reference and UPI link for the purcha
   const payment = await response.json();
   assert.deepEqual(payment, {
     attemptId: payment.attemptId, reference: payment.reference, amountMinor: 120_000, currency: 'INR',
-    upiId: settings.upiId, payeeName: settings.payeeName, qrUrl: '/api/ruhmaya/payment-settings/qr',
+    upiId: settings.upiId, payeeName: settings.payeeName, qrUrl: '/api/ruhmaya/payment-settings/qr?version=private-qr',
     expiresAt: iso(start), upiLink: payment.upiLink,
   });
   assert.match(payment.reference, /^RM-[A-Z2-9]{6}$/);
@@ -103,6 +103,10 @@ test('start on an expired hold fails with checkout_closed and an expired hold re
   f.setClock(Date.parse(f.expiresAt));
   await assert.rejects(f.startPayment(), { status: 409, code: 'checkout_closed' });
   await assert.rejects(f.upload(attempt.attemptId), { status: 409, code: 'checkout_closed' });
+  const result = await f.booking.result('alice', f.purchaseId);
+  assert.equal(result.expiresAt, f.expiresAt);
+  assert.equal(result.sessions[0].status, 'expired');
+  assert.equal(result.nextAction, 'contact_staff');
   assert.deepEqual(await f.store.find('receipts'), []);
 });
 

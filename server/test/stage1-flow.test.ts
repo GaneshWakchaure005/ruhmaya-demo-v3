@@ -356,7 +356,10 @@ test('reject then re-upload then approve confirms once', async t => {
   await error(await f.review(purchaseId, attemptId), 409, 'payment_already_reviewed');
   await f.drain();
   assert.equal((await f.result(purchaseId)).nextAction, 'retry_payment');
-  assert(f.mail.some(message => message.to === clientEmail && message.text.includes(reason)));
+  const rejection = f.mail.find(message => message.to === clientEmail && message.text.includes(reason));
+  assert(rejection);
+  assert(rejection.text.includes(`${origin}/booking/result/${purchaseId}`));
+  assert.match(rejection.text, /Your slot is held until/);
   const retry = await json(await f.start(purchaseId), 200);
   assert.notEqual(retry.attemptId, attemptId);
   assert.equal(retry.reference, reference);
@@ -371,9 +374,8 @@ test('double approve creates one calendar event', async t => {
   const f = await fixture(t);
   await f.settings();
   const { purchaseId, attemptId } = await awaitingReview(f);
-  assert((await f.review(purchaseId, attemptId)).ok);
-  await f.drain();
-  assert((await f.review(purchaseId, attemptId)).ok);
+  const decisions = await Promise.all([f.review(purchaseId, attemptId), f.review(purchaseId, attemptId)]);
+  assert.deepEqual(await json(decisions[0], 200), await json(decisions[1], 200));
   await f.drain();
   await assertConfirmed(f, purchaseId, [firstSlot]);
   assert.equal(f.calendarCalls.length, 1);
@@ -382,16 +384,53 @@ test('double approve creates one calendar event', async t => {
 test('the temporary hold releases without closing QR payment', async t => {
   const f = await fixture(t);
   await f.settings();
-  const { purchaseId } = await json(await f.create('clarity'), 201);
-  await json(await f.start(purchaseId), 200);
+  const purchases = '/api/client/booking/purchases';
+  const draft = { serviceId: 'clarity-online', starts: [iso(firstSlot)], requestKey: randomUUID() };
+  const { purchaseId, holdUntil, expiresAt } = await json(await f.write(purchases, draft, f.client), 201);
+  const path = purchases + '/' + purchaseId;
+  const read = () => f.request(path, { headers: f.client }).then(response => json(response, 200));
+  assert.equal(holdUntil, iso(initialTime + 30 * minute));
+  assert.equal(expiresAt, iso(firstSlot));
+  const replay = await json(await f.write(purchases, draft, f.client), 201);
+  assert.equal(replay.purchaseId, purchaseId);
+  assert.equal(replay.holdUntil, holdUntil);
+  assert.equal((await f.request(path, { headers: f.other })).status, 403);
+  const started = await json(await f.start(purchaseId), 200);
   assert(!(await f.availability('clarity')).includes(iso(firstSlot)));
   await f.advance(30);
-  assert.equal((await f.result(purchaseId)).nextAction, 'upload_receipt');
+  const released = await read();
+  assert.equal(released.holdUntil, holdUntil);
+  assert.equal(released.expiresAt, expiresAt);
+  assert.equal(released.sessions[0].status, 'awaiting_payment');
+  assert.equal(released.nextAction, 'upload_receipt');
   assert((await f.availability('clarity')).includes(iso(firstSlot)));
-  const { attemptId } = await json(await f.start(purchaseId), 200);
-  await json(await f.upload(purchaseId, attemptId), 200);
-  assert.equal((await f.result(purchaseId)).nextAction, 'awaiting_verification');
+  const reloaded = await json(await f.start(purchaseId), 200);
+  assert.deepEqual(reloaded, started);
+  const { attemptId } = reloaded;
+  await error(await f.upload(purchaseId, attemptId, Buffer.from('invalid proof')), 422, 'receipt_type_not_allowed');
+  const receipt = await json(await f.upload(purchaseId, attemptId), 200);
+  const review = await read();
+  assert.equal(review.nextAction, 'awaiting_verification');
+  assert.equal(review.holdUntil, receipt.expiresAt);
+  assert.equal(review.expiresAt, receipt.expiresAt);
+  const queue = await json(await f.request('/api/owner/booking/purchases?status=to_verify', { headers: f.owner }), 200);
+  assert.equal(queue.items.find((item: { purchaseId: string }) => item.purchaseId === purchaseId)?.reference, started.reference);
   assert(!(await f.availability('clarity')).includes(iso(firstSlot)));
+});
+
+test('a validated QR URL cannot serve a replacement image', async t => {
+  const f = await fixture(t);
+  await f.settings();
+  const { purchaseId } = await json(await f.create(), 201);
+  const previous = await json(await f.start(purchaseId), 200);
+  assert.equal((await f.request(previous.qrUrl)).status, 200);
+  await f.settings();
+  assert.equal((await f.request(previous.qrUrl)).status, 404);
+  const current = await json(await f.start(purchaseId), 200);
+  assert.equal(current.attemptId, previous.attemptId);
+  assert.equal(current.reference, previous.reference);
+  assert.notEqual(current.qrUrl, previous.qrUrl);
+  assert.equal((await f.request(current.qrUrl)).status, 200);
 });
 
 test('late approval needs resolution', async t => {
@@ -403,9 +442,34 @@ test('late approval needs resolution', async t => {
   assert((await f.review(purchaseId, attemptId)).ok);
   await f.drain();
   assert.equal((await f.result(purchaseId)).nextAction, 'contact_staff');
-  const queue = await json(await f.request(staffApi + '/purchases?status=needs_resolution', { headers: f.owner }), 200);
+  const queue = await json(await f.request('/api/owner/booking/purchases?status=needs_resolution', { headers: f.owner }), 200);
   assert(queue.items.some((item: { purchaseId: string }) => item.purchaseId === purchaseId));
   assert.equal(f.calendarCalls.length, 0);
+});
+
+test('a rejected receipt for a released and taken slot can be retried without promising a hold', async t => {
+  const f = await fixture(t);
+  await f.settings();
+  const { purchaseId } = await json(await f.create(), 201);
+  const { attemptId, reference } = await json(await f.start(purchaseId), 200);
+  await f.advance(31);
+  const competing = await json(await f.create('clarity', [firstSlot], f.other), 201);
+  await json(await f.upload(purchaseId, attemptId), 200);
+  assert.equal((await f.result(purchaseId)).holdUntil, undefined);
+  await json(await f.review(purchaseId, attemptId, 'reject', 'Receipt unclear'), 200);
+  await f.drain();
+  const rejection = f.mail.find(message => message.subject === 'Action needed for your RUHMAYA booking');
+  assert(rejection);
+  assert(rejection.text.includes(`${origin}/booking/result/${purchaseId}`));
+  assert.doesNotMatch(rejection.text, /Your slot is held until/);
+
+  const retry = await json(await f.start(purchaseId), 200);
+  assert.notEqual(retry.attemptId, attemptId);
+  assert.equal(retry.reference, reference);
+  await json(await f.upload(purchaseId, retry.attemptId), 200);
+  assert.equal((await f.result(purchaseId)).nextAction, 'awaiting_verification');
+  assert.equal((await f.store.get('purchases', purchaseId))?.holdsSlot, undefined);
+  assert.equal((await f.store.get('purchases', competing.purchaseId))?.holdsSlot, true);
 });
 
 test('unsafe uploads and other clients are refused', async t => {
@@ -447,7 +511,8 @@ test('payments and in-person stay off until settings are complete', async t => {
   const settings = '/api/ruhmaya/payment-settings';
   assert.deepEqual(await json(await f.request(settings), 200), { available: false, inPersonAvailable: false });
   await error(await f.create('clarity-in-person'), 409, 'in_person_unavailable');
-  const { purchaseId } = await json(await f.create(), 201);
+  const { purchaseId, holdUntil } = await json(await f.create(), 201);
+  assert.equal(holdUntil, undefined);
   await error(await f.start(purchaseId), 503, 'payments_unavailable');
   await f.settings(false);
   await error(await f.create('clarity-in-person', [firstSlot + 60 * minute]), 409, 'in_person_unavailable');

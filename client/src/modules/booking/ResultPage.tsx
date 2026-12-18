@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, RefreshCw } from 'lucide-react';
 import { ApiError, api as defaultRequest } from '../ruhmaya/api.js';
 import { Action } from '../ruhmaya/ui.js';
-import type { ApiRequest, Amount, Appointment, BookingIntegration, NextAction, PurchaseResult } from './contracts.js';
+import type { ApiRequest, Amount, Appointment, BookingIntegration, ManualPaymentAttempt, NextAction, PurchaseResult } from './contracts.js';
 import { AppointmentRecording } from './AppointmentRecording.js';
 import { SessionChange } from './SessionChange.js';
 import {
-  bookingPaths, clientApi, encoded, errorMessage, invalidateBookingReads, money, safeHttps,
+  bookingPaths, clientApi, encoded, errorMessage, invalidateBookingReads, localTime, money, safeHttps,
   sessionAnchor, useBookingRefresh, useCommand, useRead,
 } from './support.js';
 import { Banner, BookingSurface, MeetLink, PageHeading, ReadFeedback, Status, TimeRange } from './ui.js';
@@ -70,7 +70,23 @@ function PurchaseResultView({ purchaseId, integration, signIn }: {
   const Intake = integration.Intake;
   const [submitted, setSubmitted] = useState(false);
   const paid = result?.payment.status === 'successful';
+  const canStartManualPayment = result?.nextAction === 'checkout' || result?.nextAction === 'retry_payment' ||
+    result?.nextAction === 'upload_receipt';
+  const awaitingPayment = !paid && result?.sessions.some(session => session.status === 'awaiting_payment');
+  const holdEnded = !!result?.holdUntil && Date.parse(result.holdUntil) <= Date.now();
+  const zone = result?.sessions[0]?.zone;
   const needsResolution = paid && (expired || result.sessions.some(session => session.status === 'unavailable'));
+  useEffect(() => {
+    if (!result || !awaitingPayment) return;
+    const now = Date.now();
+    const deadlines = [result.holdUntil, result.expiresAt]
+      .flatMap(value => value ? [Date.parse(value)] : [])
+      .filter(deadline => deadline > now);
+    if (deadlines.length === 0) return;
+    const id = window.setTimeout(read.refresh, Math.min(Math.min(...deadlines) - now, 2_147_483_647));
+    return () => window.clearTimeout(id);
+  }, [result, awaitingPayment, read.refresh]);
+
   const changed = () => {
     setActionNotice('Appointment updated. The latest statuses are shown here.');
     invalidateBookingReads(purchaseId);
@@ -102,7 +118,18 @@ function PurchaseResultView({ purchaseId, integration, signIn }: {
       <aside className="booking-panel booking-summary booking-stack">
         <h2>Payment</h2>
         <div><Status value={result.payment.status}/></div>
-        <div className="booking-total"><span>Total</span><strong>{money(result.payment.amountMinor, result.payment.currency)}</strong></div>
+        {!canStartManualPayment && <div className="booking-total">
+          <span>Total</span><strong>{money(result.payment.amountMinor, result.payment.currency)}</strong>
+        </div>}
+        {zone && !paid && (awaitingPayment || expired) && <div className="booking-stack booking-compact">
+          {result.holdUntil && <p>{holdEnded ? 'Slot hold ended' : 'Slot held until'}{' '}
+            <time dateTime={result.holdUntil}>{localTime(result.holdUntil, zone)}</time> ({zone})
+          </p>}
+          <p>Checkout deadline{' '}<time dateTime={result.expiresAt}>{localTime(result.expiresAt, zone)}</time> ({zone})</p>
+          {awaitingPayment && holdEnded && <p role="status">Your slot is no longer reserved.
+            {canStartManualPayment && ' You can still submit payment proof before the checkout deadline.'}
+          </p>}
+        </div>}
         {result.payment.refundedMinor > 0 && <p>Refunded · <strong>{money(result.payment.refundedMinor, result.payment.currency)}</strong></p>}
         {result.nextAction === 'awaiting_verification' && <div role="status" className="booking-proof-notice">
           <strong>Payment proof received</strong>
@@ -116,7 +143,8 @@ function PurchaseResultView({ purchaseId, integration, signIn }: {
             href={integration.enquiryPath}>Contact RUHMAYA</a>}
           {expired && !paid && <a className="rm-action rm-action--secondary" href={bookingPaths.service(result.service.id)}>Choose another time</a>}
         </>}
-        {!paid && (checkoutActions[result.nextAction] || result.nextAction === 'upload_receipt') && <PaymentOptions purchase={result} request={request} refresh={refresh}/>}
+        {!paid && result.nextAction === 'resume_checkout' && <Checkout purchase={result} request={request} refresh={refresh}/>}
+        {!paid && canStartManualPayment && <PaymentOptions purchase={result} request={request} refresh={refresh}/>}
         {pending && polls.current >= pollLimit && <p className="booking-muted">Use Refresh status to check for further updates.</p>}
         <small>Booking reference<br/><span className="break">{result.purchaseId}</span></small>
       </aside>
@@ -126,33 +154,32 @@ function PurchaseResultView({ purchaseId, integration, signIn }: {
 
 function PaymentOptions(props: Parameters<typeof Checkout>[0]) {
   const { request, purchase, refresh } = props;
-  const settings = useRead(useCallback((signal: AbortSignal) =>
-    request<{ available: boolean; payeeName?: string; upiId?: string; qrUrl?: string }>('/api/ruhmaya/payment-settings', { signal }), [request]));
-  const [upload, setUpload] = useState(purchase.nextAction === 'upload_receipt');
+  const path = `${clientApi}/purchases/${encoded(purchase.purchaseId)}` as const;
+  const validation = useRead(useCallback(async (signal: AbortSignal) => {
+    const attempt = await request<ManualPaymentAttempt>(`${path}/manual-payment`, { method: 'POST', body: {}, signal });
+    if (attempt.demo && !(import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname))) {
+      throw new ApiError(503, 'payments_unavailable', 'payments_unavailable');
+    }
+    if (!signal.aborted) refresh();
+    return attempt;
+  }, [request, path, refresh]));
+  const [upload, setUpload] = useState(false);
   const [file, setFile] = useState<File>();
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [qrFailed, setQrFailed] = useState(false);
   const command = useCommand();
-  const demo = import.meta.env?.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
-    && settings.data?.available === false;
-  if (settings.loading) return <p role="status">Loading payment options…</p>;
-  if (settings.error) return <ReadFeedback loading={false} error="Could not load payment options." retry={settings.refresh} label="payment options"/>;
-  if (purchase.nextAction === 'resume_checkout' || (!demo && !settings.data?.available)) {
-    return purchase.nextAction === 'upload_receipt' ? <p>Contact RUHMAYA for help with your payment.</p> : <Checkout {...props}/>;
+  const attempt = validation.data;
+  if (validation.loading || validation.error || qrFailed || !attempt) {
+    return <ReadFeedback loading={validation.loading} label="payment options"
+      error={validation.error ? errorMessage(validation.error) : qrFailed ? 'Could not load payment options.' : undefined}
+      retry={() => { setQrFailed(false); validation.refresh(); }}/>;
   }
   if (sent) return <p role="status">Screenshot received. Awaiting payment review.</p>;
-  const path = `${clientApi}/purchases/${encoded(purchase.purchaseId)}` as const;
-  function submitProof(proof: File) {
+  function submitProof(attemptId: string, proof: File) {
     setError('');
     void command.run(async signal => {
-      const attempt = await request<Amount & { attemptId: string; demo?: boolean; upiId?: string }>(
-        `${path}/manual-payment`, { method: 'POST', body: {}, signal });
-      if (!!attempt.demo !== !!demo || attempt.upiId !== settings.data?.upiId ||
-        attempt.amountMinor !== purchase.payment.amountMinor || attempt.currency !== purchase.payment.currency) {
-        setError('Payment details changed. Contact RUHMAYA before continuing.');
-        return;
-      }
-      await request(`${path}/attempts/${encoded(attempt.attemptId)}/receipt`, { method: 'POST', body: proof, signal });
+      await request(`${path}/attempts/${encoded(attemptId)}/receipt`, { method: 'POST', body: proof, signal });
       if (!signal.aborted) {
         setSent(true);
         refresh();
@@ -165,20 +192,23 @@ function PaymentOptions(props: Parameters<typeof Checkout>[0]) {
   }
   return <>
     {purchase.payment.rejectionReason && <Banner error={purchase.payment.rejectionReason}/>}
+    <p>Payment reference <strong>{attempt.reference}</strong></p>
     {!upload ? <>
       <figure className="booking-demo-qr">
-        <strong>{demo ? 'Demo QR' : 'Scan to pay'} · {money(purchase.payment.amountMinor, purchase.payment.currency)}</strong>
-        <img src={demo ? new URL('./demo-qr.svg', import.meta.url).href : settings.data?.qrUrl}
-          width="196" height="196" alt={demo ? 'Demo QR code' : 'UPI payment QR code'}/>
-        <figcaption>{demo ? 'Preview only. This QR cannot accept payments.' :
-          <>{settings.data?.payeeName}<br/>{settings.data?.upiId}</>}</figcaption>
+        <strong>{attempt.demo ? 'Demo QR' : 'Scan to pay'} · {money(attempt.amountMinor, attempt.currency)}</strong>
+        <img src={attempt.demo ? new URL('./demo-qr.svg', import.meta.url).href : attempt.qrUrl}
+          width="196" height="196" alt={attempt.demo ? 'Demo QR code' : 'UPI payment QR code'} onError={() => setQrFailed(true)}/>
+        <figcaption>{attempt.demo ? 'Preview only. This QR cannot accept payments.' :
+          <>{attempt.payeeName}<br/>{attempt.upiId}</>}</figcaption>
       </figure>
+      {!attempt.demo && <small>Add this reference in the UPI note.</small>}
       <Action onClick={() => setUpload(true)}>Done <ArrowRight size={17} aria-hidden="true"/></Action>
       <small>Next, upload your payment screenshot for review.</small>
     </> : <form className="booking-stack booking-proof" onSubmit={event => {
       event.preventDefault();
-      if (file) submitProof(file);
+      if (file) submitProof(attempt.attemptId, file);
     }}>
+      <div className="booking-total"><span>Total</span><strong>{money(attempt.amountMinor, attempt.currency)}</strong></div>
       <label>Upload payment screenshot
         <input autoFocus required type="file" accept="image/png,image/jpeg,image/webp" disabled={command.busy}
           onChange={event => {
@@ -189,7 +219,7 @@ function PaymentOptions(props: Parameters<typeof Checkout>[0]) {
           }}/>
       </label>
       <small>PNG, JPG or WebP · Up to 5 MB</small>
-      <p>{demo ? 'Use a test screenshot only. ' : ''}Your appointment will be confirmed after payment review and an availability check.</p>
+      <p>{attempt.demo ? 'Use a test screenshot only. ' : ''}Your appointment will be confirmed after payment review and an availability check.</p>
       <Banner error={error}/>
       <Action type="submit" disabled={!file || command.busy}>{command.busy ? 'Uploading…' : 'Submit for review'}</Action>
       <Action type="button" tone="secondary" disabled={command.busy} onClick={() => {

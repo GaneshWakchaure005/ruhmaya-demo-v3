@@ -251,7 +251,8 @@ test('payment emails are queued once even when called twice', async () => {
     hash(['payment', attempt._id, kind, kind === 'receipt_to_verify' ? 'owner' : 'visitor'])));
   assert.deepEqual(messages.map(mail => mail.to), [visitorEmail, ownerEmail, visitorEmail]);
   assert.ok(messages[1].text.includes(`${origin}/owner/bookings/${purchase._id}`));
-  assert.ok(messages[2].text.includes(`${origin}/booking/pay/${purchase._id}`));
+  assert.ok(messages[2].text.includes(`${origin}/booking/result/${purchase._id}`));
+  assert.doesNotMatch(messages[2].text, /Your slot is held until/);
   assert.ok(messages[2].html?.includes('&lt;this&gt;'));
   assert.ok(messages.every(mail => !JSON.stringify(mail).match(/123456789012|private-receipt/)));
   await f.email.runDue();

@@ -327,7 +327,7 @@ Reason: The amount on the receipt is different.
 
 Please upload your receipt again:
 
-https://ruhmaya.example/booking/pay/purchase-1
+https://ruhmaya.example/booking/result/purchase-1
 
 Your slot is held until 12:15.
 

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { slotHoldDeadline } from './availability.js';
 import { BookingError, clientRejectionReason, isOnboardingFormPending, minute, purchaseTarget, requireAccess } from './contracts.js';
 import type {
   Appointment, BookingDependencies, BookingNoticeKind, Draft, FollowUpGuard, MailRecord, MailSource, Notice,
@@ -254,7 +255,10 @@ export class Email<P> {
       if (kind === 'payment_rejected') {
         const reason = clientRejectionReason(attempt);
         if (!reason) throw new Error('Missing review reason');
-        notice = { ...details, kind, reason, heldUntil: purchase.expiresAt };
+        const deadline = slotHoldDeadline(purchase);
+        const heldUntil = deadline !== undefined && deadline > now &&
+          purchase.unpaidClosedAt === undefined && !purchase.paidAttemptId ? deadline : undefined;
+        notice = { ...details, kind, reason, ...(heldUntil !== undefined && { heldUntil }) };
       } else {
         if (!attempt.reference) throw new Error('Missing payment reference');
         if (kind === 'receipt_received') {

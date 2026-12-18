@@ -286,7 +286,7 @@ export type Notice = {
 export type PaymentNotice = { purchaseId: string; serviceName: string; online: boolean; visitorEmail: string } & Amount & (
   | { kind: 'receipt_received'; reference: string; firstSessionStart: number; uploadedAt: number }
   | { kind: 'receipt_to_verify'; reference: string }
-  | { kind: 'payment_rejected'; reason: string; heldUntil: number }
+  | { kind: 'payment_rejected'; reason: string; heldUntil?: number }
 );
 export type MailDelivery = 'queued' | 'sending' | 'accepted' | 'delivered' | 'failed' | 'cancelled';
 export type MailReceipt = { eventId: string; mailId: string; providerMessageId: string; status: 'delivered' | 'failed' };

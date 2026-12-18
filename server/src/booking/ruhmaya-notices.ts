@@ -145,8 +145,8 @@ export function ruhmayaNotices(config: { origin: string; ownerEmail: string; add
       case 'payment_rejected':
         return render('Action needed for your RUHMAYA booking', [
           `Reason: ${notice.reason}`, 'Please upload your receipt again:',
-          new URL(`/booking/pay/${encodeURIComponent(notice.purchaseId)}`, config.origin),
-          `Your slot is held until ${clock.format(notice.heldUntil)}.`,
+          new URL(`/booking/result/${encodeURIComponent(notice.purchaseId)}`, config.origin),
+          ...(notice.heldUntil === undefined ? [] : [`Your slot is held until ${clock.format(notice.heldUntil)}.`]),
         ]);
     }
   }

@@ -4,6 +4,9 @@ import type { api } from '../ruhmaya/api.js';
 export type ApiRequest = typeof api;
 
 export interface Amount { amountMinor: number; currency: string }
+export type ManualPaymentAttempt = Amount & { attemptId: string; reference: string } & (
+  { demo: true } | { demo?: false; payeeName: string; upiId: string; qrUrl: string }
+);
 export interface Service extends Amount {
   programme?: string;
   format?: 'online' | 'in_person';
@@ -45,6 +48,7 @@ export interface PurchaseResult {
   service: { id: string; name: string; sessionCount: number };
   payment: Amount & { status: PaymentStatus; refundedMinor: number; rejectionReason?: string };
   sessions: Appointment[];
+  holdUntil?: string;
   expiresAt: string;
   nextAction: NextAction;
 }

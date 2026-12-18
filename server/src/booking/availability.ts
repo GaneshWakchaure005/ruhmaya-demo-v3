@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { BookingError, day, minute } from './contracts.js';
-import type { Calendar, InstructorSchedule, Interval, Schedule } from './contracts.js';
+import type { Calendar, InstructorSchedule, Interval, Purchase, Schedule } from './contracts.js';
 import type { BookingData } from './store.js';
 
 const zoneSchema = z.string().max(100).regex(/^[A-Za-z][A-Za-z0-9_+\-/]*$/).refine(zone => {
@@ -41,6 +41,10 @@ export const instructorScheduleSchema = z.strictObject({
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export const overlaps = (a: Interval, b: Interval) => a.start < b.end && a.end > b.start;
+
+export function slotHoldDeadline(purchase: Purchase) {
+  if (purchase.holdsSlot) return Math.min(purchase.holdUntil ?? purchase.expiresAt, purchase.expiresAt);
+}
 
 export async function getSchedule(data: BookingData) {
   const schedule = await data.get('schedule', 'business');

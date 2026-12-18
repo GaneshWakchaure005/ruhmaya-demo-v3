@@ -113,6 +113,21 @@ test('reject queues the rejection email and the client can upload a new receipt 
   assert.equal((await f.booking.staff('staff', attempt.purchaseId)).sessions[0].status, 'confirmed');
 });
 
+test('rejection omits a hold deadline once its review window has expired', async () => {
+  const f = await reviewFixture();
+  const attempt = await f.receipt();
+  const purchase = await f.store.get('purchases', attempt.purchaseId);
+  assert(purchase?.holdsSlot);
+  f.setClock(purchase.expiresAt);
+
+  await f.review(attempt, 'reject', 'Receipt unclear');
+  await f.email.runDue();
+  const rejection = [...f.sent.values()].find(mail => mail.subject === 'Action needed for your RUHMAYA booking');
+  assert(rejection);
+  assert.doesNotMatch(rejection.text, /Your slot is held until/);
+  assert.equal((await f.booking.result('alice', attempt.purchaseId)).nextAction, 'contact_staff');
+});
+
 test('approve after the slot was taken marks needs resolution', async () => {
   const f = await reviewFixture();
   const attempt = await f.receipt();

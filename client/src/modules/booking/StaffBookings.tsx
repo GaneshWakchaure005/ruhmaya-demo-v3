@@ -13,11 +13,19 @@ import {
 } from './support.js';
 import { Banner, MeetLink, PageHeading, ReadFeedback, Status, TimeRange } from './ui.js';
 
-async function visiblePage(request: ApiRequest, signal: AbortSignal, cursor?: string): Promise<BookingPage> {
+const bookingFilters = [
+  { status: 'all', label: 'All bookings' },
+  { status: 'to_verify', label: 'To verify' },
+  { status: 'needs_resolution', label: 'Needs resolution' },
+] as const;
+type BookingFilter = typeof bookingFilters[number]['status'];
+
+async function visiblePage(request: ApiRequest, signal: AbortSignal, status: BookingFilter, cursor?: string): Promise<BookingPage> {
   const traversed = new Set<string>();
   for (;;) {
-    const query = cursor ? '?' + new URLSearchParams({ after: cursor }) : '';
-    const page = await request<BookingPage>(`${staffApi}/purchases${query}`, { signal });
+    const query = new URLSearchParams({ status });
+    if (cursor) query.set('after', cursor);
+    const page = await request<BookingPage>(`${staffApi}/purchases?${query}`, { signal });
     if (!page.next || page.items.length) return page;
     if (traversed.has(page.next)) throw new ApiError(502, 'INVALID_RESPONSE', 'The server returned an invalid booking cursor.');
     traversed.add(page.next);
@@ -28,11 +36,12 @@ async function visiblePage(request: ApiRequest, signal: AbortSignal, cursor?: st
 export function StaffBookings({ purchaseId, integration = {} }: { purchaseId?: string; integration?: BookingIntegration }) {
   const request = integration.request ?? defaultRequest;
   return purchaseId ? <BookingDetail key={purchaseId} purchaseId={purchaseId} integration={integration} request={request}/> :
-    <BookingList request={request}/>;
+    <BookingList request={request} owner={integration.staff?.role === 'owner'}/>;
 }
 
-function BookingList({ request }: { request: ApiRequest }) {
-  const load = useCallback((signal: AbortSignal) => visiblePage(request, signal), [request]);
+function BookingList({ request, owner }: { request: ApiRequest; owner: boolean }) {
+  const [status, setStatus] = useState<BookingFilter>('all');
+  const load = useCallback((signal: AbortSignal) => visiblePage(request, signal, status), [request, status]);
   const read = useRead(load);
   const [pages, setPages] = useState<BookingPage[]>([]);
   const [error, setError] = useState<unknown>();
@@ -51,6 +60,14 @@ function BookingList({ request }: { request: ApiRequest }) {
     <PageHeading title="Bookings" action={<Action tone="secondary" disabled={read.loading || command.busy} onClick={refresh}>
       <RefreshCw size={16} aria-hidden="true"/> Refresh bookings
     </Action>}>Review appointments and payment status.</PageHeading>
+    {owner && <div className="booking-actions" role="group" aria-label="Booking status">
+      {bookingFilters.map(filter => <Action key={filter.status} type="button" tone="secondary"
+        aria-pressed={status === filter.status} onClick={() => {
+          if (status === filter.status) return;
+          setStatus(filter.status);
+          refresh();
+        }}>{filter.label}</Action>)}
+    </div>}
     <ReadFeedback loading={read.loading} error={read.error ? errorMessage(read.error) : undefined} retry={refresh} label="bookings"/>
     {!read.error && !read.loading && <section className="booking-panel booking-stack" aria-label="Booking list">
       {!items.length && <p>No bookings are available to this account.</p>}
@@ -70,11 +87,12 @@ function BookingList({ request }: { request: ApiRequest }) {
         setError(undefined);
         const started = version.current;
         void command.run(async signal => {
-          const next = await visiblePage(request, signal, page.next);
+          const next = await visiblePage(request, signal, status, page.next);
           if (!signal.aborted && version.current === started) setPages(previous => [...previous, next]);
         }, failure => {
+          if (version.current !== started) return;
           if (failure instanceof ApiError && [401, 403].includes(failure.status)) refresh();
-          if (version.current === started) setError(failure);
+          else setError(failure);
         });
       }}>{command.busy ? 'Loading bookings…' : 'Load more bookings'}</Action></div>}
     </section>}

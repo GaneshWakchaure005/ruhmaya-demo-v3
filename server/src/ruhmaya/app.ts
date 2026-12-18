@@ -289,9 +289,11 @@ export async function createRuhmayaApp(options: RuhmayaOptions = {}) {
     app.get('/api/ruhmaya/payment-settings', async (_req, res) => {
       res.set('Cache-Control', 'no-store').json(await business.publicSettings());
     });
-    app.get(paymentQrUrl, async (_req, res) => {
-      const qr = await business.readQr();
-      res.set({ 'Cache-Control': 'public, max-age=300', 'Content-Type': qr.contentType }).send(qr.bytes);
+    app.get(paymentQrUrl, async (req, res) => {
+      const { version } = req.query;
+      if (version !== undefined && typeof version !== 'string') throw missing();
+      const qr = await business.readQr(version);
+      res.set({ 'Cache-Control': version === undefined ? 'public, max-age=300' : 'no-store', 'Content-Type': qr.contentType }).send(qr.bytes);
     });
 
     const paymentSettings = express.Router();
