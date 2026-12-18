@@ -16,6 +16,7 @@ export async function configureRuhmaya(env) {
       demoManualPayment: true,
       policy: bookingPolicy,
       calendar: {
+        syncEnabled: false,
         async busy() { return []; },
         async sync() { throw new Error('Calendar sync is disabled in local preview'); },
         async cancel() { throw new Error('Calendar sync is disabled in local preview'); }

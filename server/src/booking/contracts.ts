@@ -251,6 +251,8 @@ export type InstructorSchedule = {
 export type InstructorScheduleInput = Omit<InstructorSchedule, '_id' | 'instructorId' | 'revision' | 'updatedAt'>;
 export interface Calendar {
   calendarId?: string;
+  /** An availability-only adapter does not provision or update Calendar events or Meet links. */
+  syncEnabled?: boolean;
   busy(interval: Interval, excludeEventId?: string): Promise<Interval[]>;
   sync(input: CalendarInput): Promise<CalendarResult>;
   cancel(input: CalendarInput): Promise<void>;

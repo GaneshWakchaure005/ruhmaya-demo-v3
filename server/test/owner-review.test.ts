@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { MongoClient } from 'mongodb';
 import { createBooking, createMongoBookingStore, day, minute } from '../src/booking/index.js';
-import type { BookingStore } from '../src/booking/index.js';
+import type { BookingStore, Calendar } from '../src/booking/index.js';
 import { ruhmayaNotices } from '../src/booking/ruhmaya-notices.js';
 import { iso, setup, start } from './fixtures/booking.js';
 import { openBookingApp, png, purchases, staffPurchases } from './fixtures/owner-review.js';
@@ -140,8 +140,8 @@ test('approve after the slot was taken marks needs resolution', async () => {
   assert.deepEqual(items[0].attention, ['slot_unavailable']);
 });
 
-async function mountedReceipt(t: Parameters<typeof openBookingApp>[0]) {
-  const f = await openBookingApp(t);
+async function mountedReceipt(t: Parameters<typeof openBookingApp>[0], calendar?: Calendar) {
+  const f = await openBookingApp(t, undefined, calendar);
   await f.configurePayments();
   const created = await f.request(purchases, 'POST', f.client, { requestKey: 'receipt', serviceId: 'clarity', starts: [iso(start)] });
   assert.equal(created.status, 201, await created.clone().text());
@@ -153,6 +153,42 @@ async function mountedReceipt(t: Parameters<typeof openBookingApp>[0]) {
   assert.equal((await f.blob(attemptPath + '/receipt', 'POST', bytes, pdf, f.client)).status, 200);
   return { ...f, purchaseId, attemptPath, staffAttempt: `${staffPurchases}/${purchaseId}/attempts/${attemptId}` };
 }
+
+test('approval and a Calendar retry request keep an availability-only booking confirmed without scheduling Calendar', async t => {
+  let calendarCalls = 0;
+  const f = await mountedReceipt(t, {
+    syncEnabled: false,
+    async busy() { return []; },
+    async sync() { calendarCalls++; throw new Error('Calendar sync is disabled'); },
+    async cancel() { calendarCalls++; throw new Error('Calendar sync is disabled'); },
+  });
+  const workers = f.app.booking!;
+  const approve = () => f.request(f.staffAttempt + '/review', 'POST', f.owner, { decision: 'approve' });
+  const first = await approve();
+  assert.equal(first.status, 200);
+  await workers.booking.runDue();
+  const detail = async () => {
+    const response = await f.request(staffPurchases + '/' + f.purchaseId, 'GET', f.owner);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const { sessions: [session] } = await detail();
+  const retry = await f.request('/api/owner/booking/sessions/' + session.sessionId + '/calendar/retry', 'POST', f.owner, {});
+  assert.equal(retry.status, 409);
+  assert.equal((await retry.json()).error.code, 'calendar_retry_unavailable');
+  assert.deepEqual(await (await approve()).json(), await first.json());
+  await workers.booking.runDue();
+  await workers.calendar.runDue();
+  await workers.email.runDue();
+
+  const confirmed = await detail();
+  assert.equal(confirmed.payment[0].status, 'successful');
+  assert.equal(confirmed.sessions[0].status, 'confirmed');
+  assert.deepEqual(confirmed.sessions[0].calendar, { event: 'not_requested', meet: 'not_requested' });
+  assert.equal(calendarCalls, 0);
+  const confirmations = [...f.sent.values()].filter(mail => /session is confirmed|^Session confirmed/.test(mail.subject));
+  assert.deepEqual(confirmations.map(mail => mail.to).sort(), [`${confirmed.clientId}@example.com`, 'owner@example.com'].sort());
+});
 
 test('clients and signed-out users cannot list, view or review receipts (403/401)', async t => {
   const f = await mountedReceipt(t);

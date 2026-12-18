@@ -244,11 +244,12 @@ export class Booking<P> {
       const sessionTarget = purchaseTarget(stored.current, session._id);
       const canMeet = await this.deps.access.allows(principal, 'meet:read', sessionTarget);
       const calendar = session.calendar;
+      const canReadCalendarReference = canMeet && calendar.event !== 'not_requested';
       return {
         ...dateView(session), revision: session.revision,
         calendar: { event: calendar.event, meet: calendar.meet, failure: calendar.failure, nextCheck: calendar.dueAt,
-          eventId: canMeet ? calendar.eventId : undefined,
-          conferenceRequestId: canMeet && purchase.service.online ? calendar.conferenceRequestId : undefined,
+          eventId: canReadCalendarReference ? calendar.eventId : undefined,
+          conferenceRequestId: canReadCalendarReference && purchase.service.online ? calendar.conferenceRequestId : undefined,
           joinUrl: canMeet && session.status === 'confirmed' && calendar.meet === 'ready' ? calendar.joinUrl : undefined },
         links: await this.deps.access.staffLinks?.(principal, { ...sessionTarget, intakeId: stored.current.intakeId }),
         email: await this.deps.access.allows(principal, 'email:read', { ...sessionTarget, source: { id: session._id, type: 'booking' } })
@@ -381,10 +382,11 @@ export class Booking<P> {
     await requireAccess(this.deps.access, principal, 'meet:read', target);
     const active = session.status === 'confirmed';
     const { calendar } = session;
+    const calendarRequested = active && calendar.event !== 'not_requested';
     return {
       ...dateView(session), purchaseId: purchase._id, clientId: purchase.buyer.clientId,
-      eventId: active ? calendar.eventId : undefined,
-      conferenceRequestId: active && purchase.service.online ? calendar.conferenceRequestId : undefined,
+      eventId: calendarRequested ? calendar.eventId : undefined,
+      conferenceRequestId: calendarRequested && purchase.service.online ? calendar.conferenceRequestId : undefined,
       joinUrl: active && calendar.meet === 'ready' ? calendar.joinUrl : undefined,
     };
   }
@@ -482,9 +484,11 @@ export class Booking<P> {
       this.checkProgramme('reschedule', fresh.service, before, before.map(item => item._id === sessionId ? next : item));
       await this.checkLocal(data, schedule, [slot], sessionId, current.calendar.eventId, instructorId);
       await this.email.prepareChange(data, current);
-      current.calendar.event = 'pending';
-      current.calendar.dueAt = this.now();
-      delete current.calendar.failure;
+      if (this.deps.calendar.syncEnabled !== false) {
+        current.calendar.event = 'pending';
+        current.calendar.dueAt = this.now();
+        delete current.calendar.failure;
+      }
       next.calendar = current.calendar;
       await data.put('sessions', next);
       await this.email.queueNotice(data, fresh, next, 'rescheduled');
@@ -517,11 +521,13 @@ export class Booking<P> {
         session.status = 'cancelled';
         session.revision++;
         if (confirmed) {
-          session.calendar.event = 'pending';
-          session.calendar.meet = 'cancelled';
-          delete session.calendar.joinUrl;
-          delete session.calendar.failure;
-          session.calendar.dueAt = this.now();
+          if (this.deps.calendar.syncEnabled !== false) {
+            session.calendar.event = 'pending';
+            session.calendar.meet = 'cancelled';
+            delete session.calendar.joinUrl;
+            delete session.calendar.failure;
+            session.calendar.dueAt = this.now();
+          }
           await this.email.queueNotice(data, fresh, session, 'cancelled');
         }
         await data.put('sessions', session);
@@ -634,7 +640,7 @@ export class Booking<P> {
         ...session, start: slots[index].start, end: slots[index].end, zone: schedule.zone,
         ...(instructorId ? { instructorId } : {}),
         status: 'confirmed', revision: session.revision + 1,
-        calendar: {
+        calendar: this.deps.calendar.syncEnabled === false ? session.calendar : {
           ...session.calendar, event: 'pending', meet: current.service.online ? 'pending' : 'not_requested', dueAt: this.now(),
         },
       }));

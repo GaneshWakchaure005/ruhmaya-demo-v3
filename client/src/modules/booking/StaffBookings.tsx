@@ -296,7 +296,9 @@ function StaffSession({ session, number, integration, purchase, request, onChang
         <dl className="booking-facts">
           <div><dt>Calendar event</dt><dd><Status value={session.eventStatus}/></dd></div>
           <div><dt>Google Meet</dt><dd><Status value={session.meetStatus}/></dd></div>
-          {calendar.eventId && <div><dt>Event reference</dt><dd>{calendar.eventId}</dd></div>}
+          {calendar.eventId && <div>
+            <dt>{session.eventStatus === 'ready' ? 'Calendar event ID' : 'Local event reference'}</dt><dd>{calendar.eventId}</dd>
+          </div>}
           {calendar.failure && <div><dt>Calendar failure</dt><dd>{stateLabel(calendar.failure)}</dd></div>}
           {calendar.nextCheck !== undefined && <div><dt>Next Calendar check</dt><dd>{localTime(calendar.nextCheck, session.zone)} ({session.zone})</dd></div>}
         </dl>

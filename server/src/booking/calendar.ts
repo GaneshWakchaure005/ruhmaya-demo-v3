@@ -39,7 +39,8 @@ export class CalendarSync<P> {
     await requireAccess(this.deps.access, principal, 'staff:calendar', purchaseTarget(purchase, sessionId));
     await this.store.transaction(async data => {
       const current = await data.get('sessions', sessionId);
-      if (!current || !['confirmed', 'cancelled'].includes(current.status) || current.calendar.event === 'not_requested') {
+      if (this.deps.calendar.syncEnabled === false || !current ||
+        !['confirmed', 'cancelled'].includes(current.status) || current.calendar.event === 'not_requested') {
         throw new BookingError(409, 'calendar_retry_unavailable');
       }
       const calendar = current.calendar;
@@ -298,6 +299,7 @@ export class CalendarSync<P> {
   }
 
   async runDue() {
+    if (this.deps.calendar.syncEnabled === false) return;
     const due = await this.store.find('sessions', { 'calendar.dueAt': { $lte: this.now() } }, {
       sort: { 'calendar.dueAt': 1 }, limit: 50,
     });

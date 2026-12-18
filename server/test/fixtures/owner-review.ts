@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import type { TestContext } from 'node:test';
 import { MongoClient } from 'mongodb';
 import { createRuhmayaApp } from '../../src/ruhmaya/app.js';
+import type { Calendar } from '../../src/booking/contracts.js';
 import { hashStaffPassword } from '../../src/ruhmaya/staff.js';
 import { memoryStore, schedule, setup } from './booking.js';
 
@@ -14,7 +15,7 @@ export const publicSettings = '/api/ruhmaya/payment-settings';
 export const staffPurchases = '/api/booking/staff/purchases';
 export const purchases = '/api/booking/purchases';
 
-export async function openBookingApp(t: TestContext, mongoUri?: string) {
+export async function openBookingApp(t: TestContext, mongoUri?: string, calendar?: Calendar) {
   const fixture = await setup();
   const clientId = randomUUID();
   const otherId = randomUUID();
@@ -42,7 +43,7 @@ export async function openBookingApp(t: TestContext, mongoUri?: string) {
       actions: ['booking:read', 'booking:change'],
     },
     booking: {
-      calendar: fixture.dependencies.calendar, mail: fixture.dependencies.mail, now: fixture.dependencies.now,
+      calendar: calendar ?? fixture.dependencies.calendar, mail: fixture.dependencies.mail, now: fixture.dependencies.now,
       policy: { ...fixture.dependencies.policy, notices: undefined },
       clientEmail: async client => `${client.id}@example.com`,
       online: () => true, store: mongoUri ? undefined : memoryStore(), worker: { pollMs: 60_000 },
