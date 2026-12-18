@@ -1,5 +1,6 @@
 {
-  "outputDirectory": "server/dist/ruhmaya-client",
+  "buildCommand": "npm exec --workspace=client -- vite build --mode ruhmaya --base / --outDir \"$PWD/dist\"",
+  "outputDirectory": "dist",
   "rewrites": [
     {
       "source": "/((?!assets/|api/|.*\\.[^/]+$).*)",
