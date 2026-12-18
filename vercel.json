@@ -3,6 +3,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://ruhmaya-server.onrender.com/api/:path*"
+    },
+    {
+      "source": "/healthz",
+      "destination": "https://ruhmaya-server.onrender.com/healthz"
+    },
+    {
       "source": "/((?!assets/|api/|.*\\.[^/]+$).*)",
       "destination": "/ruhmaya.html"
     }
