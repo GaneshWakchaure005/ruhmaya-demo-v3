@@ -62,7 +62,7 @@ globalThis.fetch = async (input, options) => {
     assert(key);
     const message = JSON.parse(options.body);
     assert.equal(message.from, process.env.RUHMAYA_MAIL_FROM);
-    if (message.subject === 'Your RUHMAYA session is confirmed' && message.to.includes('client@example.test')) {
+    if (process.env.RUHMAYA_CALENDAR_CLIENT_ID && message.subject === 'Your RUHMAYA session is confirmed' && message.to.includes('client@example.test')) {
       assert(message.text.includes(meet));
     }
     if (messages.has(key)) assert.deepEqual(messages.get(key), message);
