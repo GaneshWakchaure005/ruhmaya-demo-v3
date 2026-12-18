@@ -1,0 +1,431 @@
+{
+  "hostname": "github.com",
+  "repository": "PRATIK-RAKTATE/ruhmaya",
+  "issues": [
+    {
+      "id": "01",
+      "area": "SHARED",
+      "title": "[01][SHARED] Implement RUHMAYA identity and access controls",
+      "dependsOn": [],
+      "scope": "Provide staff sign-in, protect the Owner Area and Brainer management routes, and enforce record-level access for authorised staff, clients, and agents. Client sign-in depends on the approved access model.",
+      "gates": [
+        "Client sign-in and permissions depend on approval of the client access model."
+      ],
+      "agentPrompt": [
+        "Implement staff sign-in and enforce permissions on the server for the Owner Area, private RUHMAYA records, and the Brainer management routes.",
+        "Check the caller and their permissions whenever staff, a client, or an approved agent workflow requests private data or an action. Apply the same checks at the feature endpoints.",
+        "Keep client sign-in gated on the approved access model. Once approved, verify that a client can access only their own permitted records."
+      ]
+    },
+    {
+      "id": "02",
+      "area": "M1",
+      "title": "[02][M1] Build the home page and responsive site navigation",
+      "dependsOn": [],
+      "scope": "Implement the brand introduction, primary calls to action, shared navigation and footer, and responsive layouts.",
+      "agentPrompt": [
+        "Build the public home page around “Come Back to Yourself.” Use the supplied introduction, approved realistic imagery, and the navy or blue, gold, and light neutral palette.",
+        "Link “How we work” and “Start your Healing Journey with Ruhmaya” to their intended pages. Provide shared navigation and a footer with the brand identity, relevant links, FAQ and Contact access, and the brand message.",
+        "Verify readable layouts and keyboard-operable navigation on phones, tablets, and desktop. Use approved menu labels and public contact details."
+      ]
+    },
+    {
+      "id": "03",
+      "area": "M1",
+      "title": "[03][M1] Build the Owner Area shell and service settings",
+      "dependsOn": [
+        "01"
+      ],
+      "scope": "Use shared staff access controls, provide private navigation, and allow authorised staff to edit service descriptions and prices.",
+      "agentPrompt": [
+        "Build the private Owner Area shell and navigation using the staff sign-in and permission checks from the identity issue.",
+        "Let authorised staff edit service descriptions and prices. Make the saved service values available to the public offerings and booking flow.",
+        "Verify that authorised staff can open the area and save changes, and that unauthorised users cannot view or modify those settings."
+      ]
+    },
+    {
+      "id": "04",
+      "area": "M1",
+      "title": "[04][M1] Build the Philosophy and About Me pages",
+      "dependsOn": [
+        "02"
+      ],
+      "scope": "Present the two approved images in order, the meaning and themes of RUHMAYA, and the founder portrait and biography.",
+      "agentPrompt": [
+        "Show the approved woman-focused philosophy image first, followed by the still life with books, flowers, a journal, and a cup.",
+        "Provide a clear route to “The journey back to yourself,” the meaning of RUHMAYA, and the themes of Awareness, Self-compassion, and Intentional choice.",
+        "Place Snnehaa Johri’s approved biography and founder portrait after the imagery, using only approved qualifications and credential wording."
+      ]
+    },
+    {
+      "id": "05",
+      "area": "M1",
+      "title": "[05][M1] Build the Our Story and Approach pages",
+      "dependsOn": [
+        "02"
+      ],
+      "scope": "Publish the full attributed story, three foundations, five concepts, supplied practices, and closing reminder.",
+      "agentPrompt": [
+        "Publish “Meet yourself beyond the noise” and the complete client-supplied Our Story with the attribution “By Snnehaa Johri.” Give the story its own place apart from the About Me biography.",
+        "Explain the three foundations of understanding patterns, reconnecting with needs, and choosing a new response.",
+        "Cover Emotional Awareness, Mindful Living, Healthy Boundaries, Values & Purpose, and Everyday Growth. Use the supplied example practices and closing reminder."
+      ]
+    },
+    {
+      "id": "06",
+      "area": "M1",
+      "title": "[06][M1] Build the eight-stage Reflection Room",
+      "dependsOn": [
+        "02"
+      ],
+      "scope": "Include the approved prompts and guidance, let visitors skip answers, and clear temporary browser state on refresh or close.",
+      "agentPrompt": [
+        "Implement “I AM READY TO REFLECT” and the eight stages in the supplied order: Arrive as you are, Listen within, Understand yourself with kindness, Return to your own voice, The mirror moment, Write what you need to hear, Choose one small step, and Close with gratitude.",
+        "Use the approved introduction, three opening prompts, six unscored emotional choices, guidance, and full closing copy. Keep the mirror exercise and writing optional, and allow visitors to progress without answering.",
+        "Keep reflection answers and writing in temporary browser memory. Explain beside the writing fields that entries clear on refresh or close. Keep reflection content out of storage, analytics, intake, client records, and AI calls.",
+        "Verify the full skip-through and reset behaviour. Keep camera access, uploads, scoring, and diagnosis outside this experience."
+      ]
+    },
+    {
+      "id": "07",
+      "area": "M1",
+      "title": "[07][M1] Build the FAQ and Contact pages",
+      "dependsOn": [
+        "02"
+      ],
+      "scope": "Publish the approved FAQs and contact details. Make space on Contact for the Module 2 enquiry form.",
+      "agentPrompt": [
+        "Build the FAQ page with approved answers about RUHMAYA, choosing a session, booking, payment, online meetings, and the Reflection Room.",
+        "Build the Contact page with approved public contact details and a place for the Module 2 enquiry form. Use the shared site navigation and accessible layout.",
+        "Use approved social details where supplied and verify the FAQ and Contact links on mobile and desktop."
+      ]
+    },
+    {
+      "id": "08",
+      "area": "M1",
+      "title": "[08][M1] Build the How We Work and session offerings pages",
+      "dependsOn": [
+        "02",
+        "03"
+      ],
+      "scope": "Explain the five-step process, display all three offerings and prices, and link visitors into Module 2 booking.",
+      "agentPrompt": [
+        "Explain who RUHMAYA is for and how the approach works. Show the Notice → Name → Pause → Choose → Reflect process.",
+        "Display Clarity at ₹999 for a 45-minute one-to-one session, Self Discovery at ₹3,999 for four sessions over four weeks, and Progress at ₹1,199. Keep Self Discovery session duration and the outstanding Progress service terms pending until approved.",
+        "Give visitors direct access to all three offerings from “Start your Healing Journey with Ruhmaya.” Use the configured service settings and hand off to Module 2 using the approved booking step order."
+      ]
+    },
+    {
+      "id": "09",
+      "area": "M2",
+      "title": "[09][M2] Build the client intake form",
+      "dependsOn": [
+        "01",
+        "03"
+      ],
+      "scope": "Support Clarity and Self Discovery, validate required fields and consent, confirm submission, and make records available to authorised staff. Add Progress intake if approved.",
+      "agentPrompt": [
+        "Build intake for Clarity and Self Discovery using the approved questions, required fields, and consent copy. Include Progress intake only if approved.",
+        "Label the fields, identify missing or invalid entries, preserve entered information on validation errors, and acknowledge a successful submission.",
+        "Make accepted submissions available to authorised staff and deliver them to approved email recipients. Keep submissions available if notification delivery fails, and apply the approved access, retention, and deletion rules."
+      ]
+    },
+    {
+      "id": "10",
+      "area": "M2",
+      "title": "[10][M2] Add the enquiry form to the Contact page",
+      "dependsOn": [
+        "01",
+        "07"
+      ],
+      "scope": "Collect name, email, area of interest, and message. Save the submission, acknowledge receipt, and deliver it to the approved business inbox.",
+      "agentPrompt": [
+        "Put the enquiry form on the Contact page. Collect Name, Email address, Area of interest, and Message, and show clear validation feedback.",
+        "Save accepted submissions for authorised staff, acknowledge receipt to the visitor, and send the enquiry to the approved business email.",
+        "Verify that staff can retrieve an accepted enquiry even if email delivery fails, and that the delivery failure is visible in the owner area."
+      ]
+    },
+    {
+      "id": "11",
+      "area": "M2",
+      "title": "[11][M2] Build the booking and time-slot selection page",
+      "dependsOn": [
+        "08",
+        "09"
+      ],
+      "scope": "Apply availability and time-zone rules, recheck the slot before confirmation, and explain when it is no longer available.",
+      "agentPrompt": [
+        "Let visitors choose a slot for the selected offering, using approved working hours, appointment duration, time zone, minimum notice, and calendar availability.",
+        "Apply the agreed intake, appointment confirmation, and unpaid-booking rules. Recheck availability before confirming and prevent conflicting confirmed bookings.",
+        "Explain when a selected slot becomes unavailable. Keep booking status accurate if a verified payment cannot be matched to a confirmed appointment, and surface that case for resolution."
+      ]
+    },
+    {
+      "id": "12",
+      "area": "M2",
+      "title": "[12][M2] Build checkout and verified payment processing",
+      "dependsOn": [
+        "11"
+      ],
+      "scope": "Start gateway checkout at the displayed price, verify callbacks against the linked booking or programme, and handle repeated notices without duplicate confirmations.",
+      "agentPrompt": [
+        "Integrate the agreed gateway. Start checkout for the displayed amount and associate each attempt with the relevant booking or programme purchase. Leave card or other payment details with the provider.",
+        "Verify provider notifications and match them to the relevant attempt before marking the booking paid. Persist successful, pending, failed, and cancelled states.",
+        "Handle repeated payment notices without duplicating booking confirmations. Apply the approved collection timing, unpaid-booking rules, and cancellation and refund policy. Keep refund processing with the provider under that policy."
+      ]
+    },
+    {
+      "id": "13",
+      "area": "M2",
+      "title": "[13][M2] Integrate Google Calendar and Google Meet",
+      "dependsOn": [
+        "11"
+      ],
+      "scope": "Sync availability, maintain one event and joining link per confirmed online appointment, and surface integration failures to staff.",
+      "agentPrompt": [
+        "Use RUHMAYA’s Google Calendar availability when showing bookable slots. Create one calendar event and one Google Meet joining link for each confirmed online appointment.",
+        "Link the event and meeting details to the appointment, update them after approved rescheduling or cancellation, and make the joining link available to visitors, staff, and confirmation email.",
+        "Track calendar and meeting creation separately. Reuse the linked event on retry, alert staff when creation fails, and report accurately whether joining details were generated and sent."
+      ]
+    },
+    {
+      "id": "14",
+      "area": "M2",
+      "title": "[14][M2] Schedule the four Self Discovery sessions",
+      "dependsOn": [
+        "12",
+        "13"
+      ],
+      "scope": "Link four appointments to one ₹3,999 purchase and track each appointment under the agreed programme rules.",
+      "agentPrompt": [
+        "Link four Self Discovery appointments to one ₹3,999 programme purchase. Track each session’s date and status across the four-week programme.",
+        "Apply the approved session duration and rules for arranging and changing those appointments. Provide calendar and meeting details for each confirmed session through the existing integration.",
+        "Verify that changing one appointment updates the correct session and keeps it attached to the same programme purchase."
+      ]
+    },
+    {
+      "id": "15",
+      "area": "M2",
+      "title": "[15][M2] Send confirmations, reminders, and booking updates",
+      "dependsOn": [
+        "12",
+        "13"
+      ],
+      "scope": "Deliver visitor and staff emails, track delivery, update scheduled reminders when appointments change, and prevent duplicate notices.",
+      "agentPrompt": [
+        "Send booking and payment confirmations to the visitor and RUHMAYA once the applicable requirements are satisfied. Include the service, date, time, time zone, programme details where applicable, and joining instructions when available.",
+        "Use the approved sender, recipients, wording, and reminder timing. Send approved rescheduling and cancellation notices, and update or cancel pending reminders when the appointment changes.",
+        "Record send attempts and delivery status, surface delivery failures to staff, and handle retried booking or payment events without sending duplicate notices."
+      ]
+    },
+    {
+      "id": "16",
+      "area": "M2",
+      "title": "[16][M2] Build the booking result page",
+      "dependsOn": [
+        "12",
+        "13"
+      ],
+      "scope": "Show the applicable payment and booking states, give clear next steps, and display joining details when available.",
+      "agentPrompt": [
+        "Show the verified payment and actual booking state. Cover successful, pending, failed, and cancelled payment outcomes and give clear next steps, including retries where allowed.",
+        "Show an appointment as confirmed only when the booking requirements have been met. If payment is verified and the appointment is still unconfirmed, explain its status.",
+        "Display the correct service, appointment date, time, time zone, and Meet link when available. Keep the result consistent with the owner view and confirmation emails."
+      ]
+    },
+    {
+      "id": "17",
+      "area": "M2",
+      "title": "[17][M2] Build the owner booking workspace",
+      "dependsOn": [
+        "03",
+        "09",
+        "10",
+        "14",
+        "15"
+      ],
+      "scope": "Display appointments, intake, enquiries, payment, joining, and email delivery details. Support availability management, rescheduling, and cancellation.",
+      "agentPrompt": [
+        "Extend the private Owner Area with an authorised view of appointments, intake, enquiries, payment status, meeting details, and notification delivery status.",
+        "Let staff set availability and manage booking status, rescheduling, and cancellations under the approved policy. Route appointment changes through Booking so Calendar, Meet, and email follow the same rules.",
+        "Expose unavailable or failed meeting and email delivery states accurately. Verify access controls and that staff see the current source records after an appointment or payment changes."
+      ]
+    },
+    {
+      "id": "18",
+      "area": "SHARED",
+      "title": "[18][SHARED] Implement User Context and the linked client history",
+      "dependsOn": [
+        "09",
+        "14"
+      ],
+      "scope": "Link source records using stable client and session IDs, track all four programme appointments, and return only the history the requesting instructor or agent may access.",
+      "agentPrompt": [
+        "Use stable `clientId` and `sessionId` values to link intake, bookings, payments, chat, recordings, summaries, and follow-ups as those source records become available. Keep references to the original records.",
+        "Show all four Self Discovery sessions with dates, status, available summaries, and pending next steps. Store explicitly provided preferences with their source and update time, and identify AI-generated observations.",
+        "Give the assigned instructor the relevant intake, past summaries, and outstanding actions before a session. Apply field-level permissions to staff and agent requests.",
+        "Verify that a payment correction, reschedule, or corrected summary appears in the history without a second manual update."
+      ]
+    },
+    {
+      "id": "19",
+      "area": "SHARED",
+      "title": "[19][SHARED] Integrate Aladin with Brainer and approved feature actions",
+      "dependsOn": [
+        "15",
+        "18"
+      ],
+      "scope": "Reuse the existing SDK and attempt logging. Add RUHMAYA operation and inference identifiers, authorised feature context, prompt versions, capture rules, and output validation. Route actions through the owning feature APIs.",
+      "agentPrompt": [
+        "Reuse the existing Brainer SDK. Route model-backed visitor, client, and admin replies, meeting summaries, and AI-generated follow-ups through it. Use it for transcription if the approved process calls a model.",
+        "Pass the feature, `operationId`, `promptVersion`, permitted input or file references, expected output format, and authorised `clientId` or `sessionId` where applicable. Validate the result and return its `inferenceId`.",
+        "Record the requested model and the model and provider that served the request. Preserve the attempt ID, provider request ID, timestamps, latency, status, retry number, and error code for each attempt, including failures and fallbacks.",
+        "Store available input, output, and cached tokens, plus audio duration where applicable. Record cost, currency, and whether the cost was provider-reported, estimated, or pending. Keep unknown costs pending.",
+        "Apply the approved capture policy. Save permitted inputs and outputs inline or as private R2 references, and record the policy when only metadata may be kept. Exclude Reflection Room content.",
+        "Send approved workflow actions through Booking, Email, or User Context so Aladin and staff use the same permission, validation, and status checks."
+      ]
+    },
+    {
+      "id": "20",
+      "area": "M3",
+      "title": "[20][M3] Add consent-based Meet recording",
+      "dependsOn": [
+        "13",
+        "17"
+      ],
+      "scope": "Check consent and eligibility, link recordings to sessions, and apply approved access and retention rules through existing R2 operations where applicable. Requires client sign-off.",
+      "gates": [
+        "Obtain client sign-off for recording and agree the consent, access, and retention rules before implementation."
+      ],
+      "agentPrompt": [
+        "Treat recording as a change to the draft SOW and confirm client sign-off and provider requirements before enabling it.",
+        "Configure eligible Google Meet sessions to start recording automatically only after the required participants consent. Track consent, recording status, and failures against the session.",
+        "Link a completed recording to the session. Reuse the existing R2 Store when applicable, verify the upload before marking the file ready, and check access before issuing a short-lived link. Apply approved retention and deletion rules.",
+        "Show missing consent or recording failure in the owner view."
+      ]
+    },
+    {
+      "id": "21",
+      "area": "M2",
+      "title": "[21][M2] Generate and display meeting summaries",
+      "dependsOn": [
+        "17",
+        "19"
+      ],
+      "scope": "Pass approved notes or transcripts through Aladin and Brainer, validate and attach key points and next steps, and show missing-source or generation failures in the owner view.",
+      "gates": [
+        "Use an approved source of session material. Approved notes can be used. Confirm the transcription method and provider if a transcript is required."
+      ],
+      "conditionalDependencies": [
+        {
+          "id": "20",
+          "when": "If an approved recording is the source of the transcript."
+        }
+      ],
+      "agentPrompt": [
+        "After an eligible meeting, obtain approved notes or an authorised transcript. Use the agreed transcription method and provider if a transcript is required.",
+        "Have Aladin call Brainer, validate that the output contains key points and next steps, and attach the summary and `inferenceId` to the correct session.",
+        "Show the summary and its status only to authorised staff. If a source is missing or generation fails or is incomplete, show the reason or status in the owner view."
+      ]
+    },
+    {
+      "id": "22",
+      "area": "M3",
+      "title": "[22][M3] Build the visitor assistant",
+      "dependsOn": [
+        "08",
+        "10",
+        "19"
+      ],
+      "scope": "Answer from approved RUHMAYA content, guide visitors to offerings or booking, and route unanswered questions to enquiry.",
+      "agentPrompt": [
+        "Build the public visitor assistant using approved RUHMAYA content. Route model-backed responses through Aladin and Brainer.",
+        "Answer visitor questions and point them to the relevant offering or booking step. If approved content does not cover the question, guide the visitor to the enquiry form.",
+        "Verify both the supported answer and enquiry fallback. Keep diagnosis and automated counselling outside the assistant’s scope."
+      ]
+    },
+    {
+      "id": "23",
+      "area": "M3",
+      "title": "[23][M3] Build the client agent",
+      "dependsOn": [
+        "18",
+        "19"
+      ],
+      "scope": "Use the signed-in client's permitted history to answer questions about appointments and next steps. Depends on approval of the client access model.",
+      "gates": [
+        "Confirm the client sign-in and permissions model under backlog item 01 before delivery."
+      ],
+      "agentPrompt": [
+        "Use the approved sign-in model to identify the client. Read only that client’s permitted User Context and route model-backed answers through Aladin and Brainer.",
+        "Answer questions about the client’s sessions, programme, and agreed next steps using their authorised records.",
+        "Verify that a client cannot retrieve another client’s records or staff-only fields through the agent."
+      ]
+    },
+    {
+      "id": "24",
+      "area": "M3",
+      "title": "[24][M3] Build the admin agent",
+      "dependsOn": [
+        "17",
+        "18",
+        "19"
+      ],
+      "scope": "Give authorised staff access to pre-session context, follow-up drafts, and permitted scheduling requests.",
+      "agentPrompt": [
+        "Give authorised staff a way to ask for session details, relevant linked client history, and follow-up drafts. Route AI generation through Aladin and Brainer.",
+        "Let staff request approved scheduling actions through Booking and apply the same availability, booking, and access checks used in the Owner Area.",
+        "Verify that staff can act only within their permission and that unavailable or disallowed actions return an accurate result."
+      ]
+    },
+    {
+      "id": "25",
+      "area": "M3",
+      "title": "[25][M3] Build private client–instructor chat",
+      "dependsOn": [
+        "01",
+        "18"
+      ],
+      "scope": "Provide an authorised one-to-one thread with message history, send status, and safe retries.",
+      "gates": [
+        "Confirm the client sign-in and permissions model under backlog item 01 before delivery."
+      ],
+      "agentPrompt": [
+        "Build a private website thread between each client and their assigned instructor under the approved sign-in model. Link the thread to the stable `clientId`.",
+        "Check permissions when opening a thread, sending a message, or loading message history. Verify that users outside the thread cannot access it.",
+        "Show whether a message was sent or failed and allow retries without creating duplicate messages. Use approved response hours and notification arrangements when supplied."
+      ]
+    },
+    {
+      "id": "26",
+      "area": "M3",
+      "title": "[26][M3] Automate follow-ups and record updates with staff overrides",
+      "dependsOn": [
+        "15",
+        "17",
+        "19"
+      ],
+      "scope": "Run approved workflow rules, recheck the current booking and override status before acting, and let staff pause or cancel pending actions.",
+      "agentPrompt": [
+        "Implement the agreed follow-up, reminder, scheduling, and record-update rules in Aladin. Send actions through Booking, Email, or User Context.",
+        "Record each trigger, rule version, action, result, and related inference IDs. Prevent retried triggers from repeating a completed action.",
+        "Let authorised staff pause or cancel pending actions. Recheck the live booking state and the override immediately before execution."
+      ]
+    },
+    {
+      "id": "27",
+      "area": "M1",
+      "title": "[27][M1] Test, launch, and hand over the website",
+      "dependsOn": [],
+      "scope": "Verify responsive and keyboard access, public and private journeys, and failure states. Publish at the approved address and hand over access, files, and guidance.",
+      "gates": [
+        "Launch after the issues approved for this release pass their acceptance checks."
+      ],
+      "agentPrompt": [
+        "Test the approved public and private flows, including responsive layouts, keyboard operation, and authorised Owner Area access.",
+        "Exercise missing intake information, unavailable slots, unsuccessful payments, enquiry delivery, and accurate confirmations and reminders. Verify prices, times, time zones, and joining details across the relevant screens and emails.",
+        "Publish the approved website at the agreed address after release checks pass. Verify the live site and hand over owner access, agreed files and assets, and guidance for managing services, availability, bookings, enquiries, and meeting details."
+      ]
+    }
+  ]
+}

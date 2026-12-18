@@ -1,0 +1,8 @@
+.model-routing { max-width: 52rem; }
+.model-routing-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 11rem)); gap: .8rem; }
+.model-routing > p { color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.model-routing .row-actions { margin-top: .3rem; }
+
+@media (max-width: 420px) {
+  .model-routing-scope { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

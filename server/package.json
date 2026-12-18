@@ -1,0 +1,32 @@
+{
+  "name": "@ndbrain/brainer-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "imports": { "#r2store": "r2store" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit && node scripts/check-storage-imports.js",
+    "test": "node scripts/check-storage-imports.js && node --import ./register-tsx.mjs --test test/*.test.ts test/r2store/*.test.js",
+    "test:integration": "node --env-file-if-exists=../.env --test test/r2store/r2.integration.js",
+    "start": "cd .. && node --env-file-if-exists=.env server/dist/index.js",
+    "dev": "cd .. && node --env-file-if-exists=.env --import ./server/register-tsx.mjs server/src/index.ts"
+  },
+  "dependencies": {
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "@opentelemetry/api": "^1.9.0",
+    "@opentelemetry/sdk-node": "^0.216.0",
+    "@types/express": "^5.0.0",
+    "express": "^5.1.0",
+    "jose": "^6.3.0",
+    "mongodb": "^7.0.0",
+    "pino": "^10.0.0",
+    "r2store": "1.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^6.0.0"
+  }
+}

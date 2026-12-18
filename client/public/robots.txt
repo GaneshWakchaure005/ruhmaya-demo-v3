@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /owner
+Disallow: /staff
+Disallow: /booking
+Disallow: /onboarding
+Disallow: /api
+Sitemap: https://ruhmaya.life/sitemap.xml

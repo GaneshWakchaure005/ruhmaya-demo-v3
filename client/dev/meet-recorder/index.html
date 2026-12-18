@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Google Meet recorder</title>
+    <style>
+      :root { color-scheme: light; font: 1rem/1.5 system-ui, sans-serif; color: #202b27; background: #eff3ef; }
+      main { box-sizing: border-box; max-width: 42rem; margin: clamp(1rem, 7vh, 5rem) auto; padding: clamp(1.25rem, 5vw, 2.5rem); border-radius: 1rem; background: #fff; }
+      h1 { margin: 0; line-height: 1.2; }
+      .actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+      button, .download { border: 1px solid #31594b; border-radius: .4rem; padding: .55rem .85rem; font: inherit; font-weight: 650; }
+      button, .download { background: #214d3e; color: #fff; cursor: pointer; }
+      #stop { background: #fff; color: #214d3e; }
+      button:disabled { opacity: .5; cursor: default; }
+      #status { min-height: 1.5em; }
+      #status[data-state="recording"] { color: #8d1c22; font-weight: 700; }
+      #status[data-state="recording"]::before { content: ""; display: inline-block; width: .65em; height: .65em; margin-right: .5em; border-radius: 50%; background: currentColor; }
+      #status[data-state="error"], #status[data-state="discarded"] { color: #8d1c22; }
+      .download { display: inline-block; }
+      .download[hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Google Meet recorder</h1>
+      <p>Development test. <a href="/staff/sign-in">Sign in</a> as the test owner for a manual Meet or as the assigned instructor for a booked session. Tell the other participant before enabling capture. Recording starts automatically when the test API verifies consent and attendance.</p>
+      <p>In Chrome’s picker, select the test Meet tab and enable tab audio. The recorder microphone is separate from Meet’s mute control. A valid take uploads to private storage when configured. Download WebM saves a copy on this device.</p>
+      <div class="actions">
+        <button id="start" type="button" disabled>Enable Capture</button>
+        <button id="stop" type="button" disabled>Emergency Stop</button>
+      </div>
+      <p id="status" role="status">The recorder is available on the local development server.</p>
+      <fieldset id="manual-consent" hidden>
+        <legend>Manual test recording consent</legend>
+        <p id="consent-session"></p>
+        <p>Confirm each person's decision only after they explicitly agree to recording this meeting.</p>
+        <button id="confirm-client" type="button">Client explicitly agreed</button>
+        <button id="confirm-instructor" type="button">Instructor explicitly agreed</button>
+        <p id="consent-error" role="status"></p>
+      </fieldset>
+      <p id="storage-status" role="status"></p>
+      <a id="download-mp4" hidden>Download MP4</a>
+      <a id="stored" hidden>View saved recording</a>
+      <button id="retry" type="button" hidden>Retry upload</button>
+      <a id="download" class="download" hidden>Download WebM</a>
+    </main>
+    <script type="module">
+      import { setupRecorder } from './recorder.ts';
+      if (import.meta.env.DEV) setupRecorder();
+    </script>
+  </body>
+</html>

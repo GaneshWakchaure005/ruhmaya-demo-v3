@@ -1,0 +1,26 @@
+# Dependencies and local caches
+node_modules/
+.npm-cache/
+.vite/
+
+# Build and test output
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+/.aws/
+.brainer-keys/
+.brainer-key-test-*/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Private local recorder media and incomplete uploads
+*.webm
+*.part

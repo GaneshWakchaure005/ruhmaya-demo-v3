@@ -1,0 +1,226 @@
+.st-ui {
+  --st-page: var(--rm-bg, #f6f2eb);
+  --st-paper: var(--rm-surface, #fffcf7);
+  --st-ink: var(--rm-ink, #212a38);
+  --st-muted: var(--rm-muted, #565c63);
+  --st-line: var(--rm-line, #c9bdad);
+  --st-control: var(--rm-control, #a49987);
+  --st-focus: var(--rm-accent, #765421);
+  color: var(--st-ink);
+  color-scheme: light;
+  font: 400 1rem/1.6 var(--font-sans, Inter, sans-serif);
+  overflow-wrap: anywhere;
+}
+.st-ui h1, .st-ui h2, .st-ui h3 {
+  font-family: inherit;
+  color: inherit;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: -.025em;
+}
+.st-ui h2 { font-size: clamp(1.35rem, 2.6vw, 1.75rem); }
+.st-ui h3 { font-size: 1.075rem; }
+.st-ui p + p { margin-top: .75rem; }
+.st-ui b, .st-ui strong { font-weight: 600; }
+.st-ui small, .st-ui .st-muted { color: var(--st-muted); font-size: .875rem; }
+.st-ui a { color: var(--st-focus); text-decoration: underline; text-underline-offset: .2em; }
+.st-ui :focus-visible, .st-reflection h1:focus {
+  outline: 2px solid var(--st-focus);
+  outline-offset: 4px;
+}
+.st-ui h1:focus { border-radius: 3px; }
+.st-ui button {
+  width: fit-content;
+  min-height: 44px;
+  text-align: center;
+  border: 1px solid var(--st-control);
+  border-radius: 999px;
+  color: var(--st-ink);
+  background: var(--st-paper);
+  font: 600 .875rem/1.3 var(--font-sans, Inter, sans-serif);
+  letter-spacing: normal;
+  text-transform: none;
+  padding: .65rem 1.1rem;
+  cursor: pointer;
+}
+.st-ui button:disabled { opacity: .55; cursor: default; }
+.st-ui button:hover { background: var(--st-page); border-color: var(--st-focus); }
+.st-ui button.st-primary, .st-ui button[aria-pressed="true"] {
+  background: var(--st-ink);
+  color: var(--st-paper);
+  border-color: var(--st-ink);
+}
+.st-ui button.st-primary:hover, .st-ui button[aria-pressed="true"]:hover { box-shadow: 0 0 0 2px var(--st-line); }
+.st-ui .st-field {
+  display: grid;
+  gap: .35rem;
+  font-weight: 600;
+}
+.st-ui textarea, .st-ui select, .st-ui input:not([type="radio"], [type="checkbox"]) {
+  min-height: 44px;
+  width: 100%;
+  min-width: 0;
+  color: var(--st-ink);
+  border: 1px solid var(--st-control);
+  border-radius: 8px;
+  background: var(--st-paper);
+  font: 400 1rem/1.5 var(--font-sans, Inter, sans-serif);
+}
+.st-ui select { appearance: auto; }
+.st-ui fieldset { margin: 0; min-width: 0; padding: 0; border: 0; }
+.st-ui legend { font-weight: 600; margin-bottom: .45rem; }
+.st-ui input[type="radio"], .st-ui input[type="checkbox"] { accent-color: var(--st-focus); flex: none; }
+.st-ui .st-choices { display: grid; gap: .35rem; }
+.st-ui .st-choices label {
+  display: flex;
+  align-items: baseline;
+  gap: .7rem;
+  padding: .55rem .75rem;
+  min-height: 44px;
+  border: 1px solid var(--st-control);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.st-ui .st-choices label:has(:checked) { border-color: var(--st-focus); background: var(--st-page); }
+.st-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.st-stack { display: grid; gap: .8rem; }
+.st-panel {
+  display: grid;
+  align-content: start;
+  gap: .9rem;
+  border: 1px solid var(--st-line);
+  border-radius: 1.25rem;
+  background: var(--st-paper);
+  padding: clamp(1rem, 4vw, 2rem);
+  min-width: 0;
+}
+.st-route {
+  width: min(100% - 2 * var(--rm-gutter, 1rem), 58rem);
+  margin: clamp(1rem, 4vw, 3rem) auto;
+}
+.st-answer, .st-alert {
+  display: grid;
+  gap: .5rem;
+  background: var(--st-page);
+  border-radius: 8px;
+  padding: .75rem 1rem;
+}
+.st-alert { border-inline-start: 3px solid #9c4235; }
+.st-prewrap, .st-records li, .st-messages li p { white-space: pre-wrap; }
+.st-disclosure { border-block-start: 1px solid var(--st-line); }
+.st-disclosure > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: .7rem 0;
+}
+.st-disclosure > summary::marker { color: var(--st-focus); }
+.st-disclosure > :not(summary) { margin-block: .45rem; }
+.st-disclosure > .st-disclosure { margin-inline-start: clamp(.25rem, 2vw, .8rem); }
+.st-disclosure ul, .st-records ul { padding-inline-start: 1.2rem; }
+.st-records { list-style: none; padding: 0; margin: 0; }
+.st-records > li { border-block-end: 1px solid var(--st-line); padding: .65rem 0; }
+.st-records > li p, .st-messages time { color: var(--st-muted); }
+.st-messages {
+  display: grid;
+  gap: .6rem;
+  max-height: min(55dvh, 27rem);
+  overflow: auto;
+  overflow-anchor: none;
+  margin: 0;
+  padding: .3rem;
+  list-style: none;
+}
+.st-messages li { background: var(--st-page); border-radius: 8px; padding: .7rem; }
+.st-messages header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .75rem; }
+.st-messages time { font-size: .8rem; }
+.st-shared { display: block; }
+
+.st-reflection {
+  --st-page: #111f30;
+  --st-paper: #090f19;
+  --st-ink: #f8f4eb;
+  --st-muted: #bcc8d8;
+  --st-line: #394354;
+  --st-control: #606e83;
+  --st-focus: #efcb7c;
+  color-scheme: dark;
+  min-height: 72svh;
+  display: grid;
+  align-items: center;
+  background: linear-gradient(#03071055, #030710aa), url('../ruhmaya/assets/neural-space.webp') center / 100% auto no-repeat, #030710;
+  padding: clamp(1rem, 4vw, 3.25rem);
+}
+.st-reflection-inner { width: min(100%, 46rem); min-width: 0; margin-inline: auto; }
+.st-reflection-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  margin-block-end: .25rem;
+}
+.st-progress {
+  display: grid;
+  gap: .35rem;
+  margin-block-end: 1rem;
+  font-size: .875rem;
+  color: var(--st-muted);
+}
+.st-progress progress {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  width: 100%;
+  height: 4px;
+  background: var(--st-line);
+  color: var(--st-focus);
+}
+.st-progress progress::-webkit-progress-bar { background: var(--st-line); border-radius: 999px; }
+.st-progress progress::-webkit-progress-value { background: var(--st-focus); border-radius: 999px; }
+.st-progress progress::-moz-progress-bar { background: var(--st-focus); border-radius: 999px; }
+.st-reflection-card {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.25rem, 5vw, 3.5rem);
+  border: 1px solid var(--st-line);
+  border-radius: clamp(1rem, 3vw, 2rem);
+  background: var(--st-paper);
+  animation: st-enter .22s ease-out;
+}
+.st-reflection-card[data-guided="false"] {
+  text-align: center;
+  justify-items: center;
+  background: radial-gradient(ellipse, #040811f5 35%, transparent 75%);
+  border: 0;
+}
+.st-reflection-card[data-guided="false"]::before {
+  content: '';
+  width: 100%;
+  height: clamp(120px, 17vh, 180px);
+  background: url('../ruhmaya/assets/meditating-figure.webp') center / contain no-repeat;
+}
+.st-reflection-card[data-guided="false"] p:last-of-type { color: var(--st-focus); }
+.st-reflection .st-reflection-card h1 { font-family: var(--rm-font); font-weight: 300; font-size: clamp(1.75rem, 4.6vw, 3.1rem); line-height: 1.16; text-wrap: balance; }
+.st-reflection .st-reflection-card > p { margin: 0; color: #d6dfea; }
+.st-reflection button { border-radius: 5px; }
+.st-reflection button.st-primary { background: var(--st-focus); border-color: var(--st-focus); color: #10131a; }
+.st-reflection button.st-primary:hover { background: #ffe2a3; }
+.st-reflection textarea { padding: 12px; background: #040910; resize: vertical; }
+.st-reflection .st-actions { justify-content: space-between; }
+.st-reflection .st-actions .st-primary { margin-left: auto; }
+.st-reflection h1:focus:not(:focus-visible) { outline: none; }
+@media (max-width: 760px) {
+  .st-reflection { background-position: center 30px; }
+  .st-reflection-card[data-guided="false"] { padding-inline: 4px; }
+}
+.st-reflection-card > button, .st-reflection-card > .st-actions { margin-top: .45rem; }
+@keyframes st-enter {
+  from { opacity: .6; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 35rem) {
+  .st-reflection-card { gap: .85rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-ui *, .st-ui *::before, .st-ui *::after { animation: none !important; transition: none !important; }
+}

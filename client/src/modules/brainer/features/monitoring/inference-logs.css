@@ -1,0 +1,64 @@
+.inference-logs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.inference-logs .filter-bar { padding: 1rem 1.35rem; }
+
+.request-activity {
+  margin: 1rem 1.35rem .9rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 1rem;
+  background: var(--surface-2);
+}
+.request-activity summary {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  cursor: pointer;
+  padding: .8rem .95rem;
+  font-family: var(--font-mono);
+  font-size: .78rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.request-activity summary::-webkit-details-marker { display: none; }
+.request-activity summary > svg:first-child { color: var(--red); }
+.request-activity summary > span { margin-left: auto; color: var(--muted); }
+.request-activity[open] .activity-chevron { transform: rotate(180deg); }
+.request-activity-plot { padding: 0 .95rem .75rem; }
+.request-activity-bars {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: clamp(3px, .7vw, 10px);
+  align-items: end;
+  height: 5.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.request-activity-bars meter {
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+}
+.request-activity-bars meter::-webkit-meter-bar { border: 0; border-radius: 4px 4px 0 0; background: rgba(255, 255, 255, 0.04); }
+.request-activity-bars meter::-webkit-meter-optimum-value { background: var(--light); border-radius: 4px 4px 0 0; }
+.request-activity-bars meter::-moz-meter-bar { background: var(--light); border-radius: 4px 4px 0 0; }
+.request-activity-range {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-top: .45rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: .7rem;
+}
+.request-activity-empty { padding: .35rem .95rem 1rem; color: var(--muted); font-size: .82rem; }
+
+.inference-logs table { min-width: 67rem; }
+.inference-logs th, .inference-logs td { padding: .6rem .75rem; }
+.inference-logs th { background: #131519; color: var(--muted); font-size: .72rem; }
+.inference-logs td { font-size: .82rem; }
+.inference-logs tbody tr:nth-child(odd) { background: rgba(255, 255, 255, 0.015); }
+.inference-logs tbody tr:hover { background: var(--surface-2); }
+.inference-logs .log-model { color: var(--ink); font-family: var(--font-mono); font-size: .8rem; overflow-wrap: anywhere; }
+.inference-logs td small { font-size: .7rem; }
