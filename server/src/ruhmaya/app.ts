@@ -170,17 +170,18 @@ export async function createRuhmayaApp(options: RuhmayaOptions = {}) {
       calendarId: calendarConfig.calendarId,
       accessToken: createCalendarTokenProvider(calendarConfig.credentials),
     })));
+    const ownerEmail = (env.RUHMAYA_OWNER_EMAIL ?? options.booking?.policy.ownerEmail)?.trim() || undefined;
     const booking = options.booking && await createRuhmayaBookingFeature(services, {
       ...options.booking,
       demoManualPayment: !secure && options.booking.demoManualPayment,
-      policy: { ...options.booking.policy, ownerEmail: env.RUHMAYA_OWNER_EMAIL?.trim() || undefined },
+      policy: { ...options.booking.policy, ownerEmail },
       calendar: bookingCalendar,
       isInstructor: options.booking.isInstructor ?? (id => staff.isInstructor(id)),
       publishConfirmations: options.aladin?.runFollowUps === true
     }, origin);
     if (booking) {
       features.push(booking.feature);
-      if (secure && !env.RUHMAYA_OWNER_EMAIL?.trim()) {
+      if (secure && !ownerEmail) {
         logger.warn({ event: 'ruhmaya_owner_email_missing', reason: 'Set RUHMAYA_OWNER_EMAIL to receive owner booking notices' });
       }
     }

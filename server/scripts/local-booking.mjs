@@ -27,6 +27,7 @@ export async function configureRuhmaya(env) {
       demoManualPayment: true,
       policy: {
         ...bookingPolicy,
+        ownerEmail: settings.RUHMAYA_OWNER_EMAIL?.trim(),
         change: ({ session, starts, now }) => (!session || session.start > now) && starts.every(start => start > now),
       },
       calendar: {

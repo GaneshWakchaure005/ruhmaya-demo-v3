@@ -15,6 +15,8 @@ Open `http://127.0.0.1:3000/`. Readiness is at `/healthz`. The example sets `BRA
 
 For a local booking email test, set `RUHMAYA_RESEND_API_KEY` and `RUHMAYA_MAIL_FROM` in the root `.env` or shell and restart `npm run dev:booking`. With both values set, the preview sends real email to the address used to create the local test client account. Use a test inbox you control and a sender on a Resend-verified domain. Without both values the preview keeps email queued. Booking data and pending reminders are in memory and reset when this process restarts.
 
+Set `RUHMAYA_OWNER_EMAIL` in the same file or shell to receive receipt-review alerts and copies of booking confirmations, reschedules, and cancellations. Rescheduling updates the appointment immediately and emails both the client and owner.
+
 To test persistence, set `BRAINER_MODE=production`, `RUHMAYA_ORIGIN`, `MONGODB_URI`, and, if the database is unnamed in the URI, `MONGODB_DATABASE`. Use a disposable MongoDB replica set for local verification. For a deployment, set `RUHMAYA_ORIGIN` to the external HTTPS origin and use a MongoDB replica set or sharded cluster.
 
 ## Staff sign-in and service settings
