@@ -13,6 +13,8 @@ npm start
 
 Open `http://127.0.0.1:3000/`. Readiness is at `/healthz`. The example sets `BRAINER_MODE=memory`, which uses simulated models and resets application data at restart. For frontend development, run `npm run dev` and `npm run dev:client` in separate terminals and open the URL Vite prints.
 
+For a local booking email test, set `RUHMAYA_RESEND_API_KEY` and `RUHMAYA_MAIL_FROM` in the root `.env` or shell and restart `npm run dev:booking`. With both values set, the preview sends real email to the address used to create the local test client account. Use a test inbox you control and a sender on a Resend-verified domain. Without both values the preview keeps email queued. Booking data and pending reminders are in memory and reset when this process restarts.
+
 To test persistence, set `BRAINER_MODE=production`, `RUHMAYA_ORIGIN`, `MONGODB_URI`, and, if the database is unnamed in the URI, `MONGODB_DATABASE`. Use a disposable MongoDB replica set for local verification. For a deployment, set `RUHMAYA_ORIGIN` to the external HTTPS origin and use a MongoDB replica set or sharded cluster.
 
 ## Staff sign-in and service settings

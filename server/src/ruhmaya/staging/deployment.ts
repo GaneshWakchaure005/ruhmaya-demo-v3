@@ -1,6 +1,5 @@
-import { z } from 'zod';
 import { loadCalendarConfig } from '../../booking/calendar-config.js';
-import type { MailProvider } from '../../booking/contracts.js';
+import { createResendMail } from '../../booking/resend-mail.js';
 import type { ConfigureRuhmaya } from '../deployment.js';
 import { createClientIdentity } from './identity.js';
 
@@ -32,39 +31,13 @@ export const configureRuhmaya: ConfigureRuhmaya = env => {
   if (clientId === calendar.credentials.clientId) throw new Error('Use a separate OAuth client for client sign-in');
 
   const identity = createClientIdentity({ origin, issuer, clientId, clientSecret });
-  const mail: MailProvider = {
-    async send({ id, to, subject, text, html }, signal, firstAttemptAt) {
-      // Resend retains the idempotency key for 24 hours. Leave a margin for clock skew.
-      if (Date.now() - firstAttemptAt >= 23 * 60 * 60 * 1000) {
-        throw new Error('Booking email retry is outside the provider idempotency window');
-      }
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        redirect: 'error',
-        signal,
-        headers: {
-          Authorization: 'Bearer ' + apiKey,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': id,
-        },
-        body: JSON.stringify({ from, to: [to], subject, text, html }),
-      });
-      if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
-        throw new Error('Resend did not accept the booking email');
-      }
-      const sent = z.object({ id: z.string().min(1).max(256) }).parse(await response.json());
-      return { providerMessageId: sent.id };
-    },
-  };
-
   const week = 7 * 24 * 60 * 60 * 1000;
   return {
     clients: identity.clients,
     features: identity.features,
     booking: {
       clientEmail: identity.verifiedEmail,
-      mail,
+      mail: createResendMail(apiKey, from),
       // The host supplies the Google Calendar adapter from its organizer credentials.
       policy: {
         flow: 'pay_before_confirmation_without_hold',
