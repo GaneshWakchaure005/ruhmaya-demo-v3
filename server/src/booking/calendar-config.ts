@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DeploymentConfigurationError } from '../ruhmaya/deployment.js';
 
 export type CalendarCredentials = {
   clientId: string;
@@ -28,14 +29,14 @@ export function loadCalendarConfig(env: NodeJS.ProcessEnv): CalendarConfig | und
 
   if (![clientId, clientSecret, refreshToken, rawCalendarId].some(Boolean)) return;
   if (!clientId || !clientSecret || !refreshToken) {
-    throw new Error('Set RUHMAYA_CALENDAR_CLIENT_ID, RUHMAYA_CALENDAR_CLIENT_SECRET and RUHMAYA_CALENDAR_REFRESH_TOKEN together.');
+    throw new DeploymentConfigurationError('Set RUHMAYA_CALENDAR_CLIENT_ID RUHMAYA_CALENDAR_CLIENT_SECRET and RUHMAYA_CALENDAR_REFRESH_TOKEN together');
   }
   if (clientId === env.RUHMAYA_GOOGLE_LINK_CLIENT_ID?.trim()) {
-    throw new Error('Use a separate OAuth client for Google Calendar integration.');
+    throw new DeploymentConfigurationError('Use a separate OAuth client for RUHMAYA_CALENDAR_CLIENT_ID and RUHMAYA_GOOGLE_LINK_CLIENT_ID');
   }
   const calendarId = rawCalendarId || 'primary';
   if (/[\s/\\?#\x00-\x1f\x7f]/.test(calendarId) || calendarId.length > 320) {
-    throw new Error('Invalid RUHMAYA_CALENDAR_ID.');
+    throw new DeploymentConfigurationError('Invalid RUHMAYA_CALENDAR_ID');
   }
   return { calendarId, credentials: { clientId, clientSecret, refreshToken } };
 }

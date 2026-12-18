@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { MongoClient } from 'mongodb';
+import { loadRuhmayaDeployment } from '../src/ruhmaya/deployment.js';
 import { hashStaffPassword } from '../src/ruhmaya/staff.js';
 import { configureRuhmaya } from '../src/ruhmaya/staging/deployment.js';
 
@@ -14,26 +15,21 @@ const mongoUri = process.env.RUHMAYA_TEST_MONGODB_URI;
 const origin = 'https://staging.example.test';
 const providers = {
   RUHMAYA_ORIGIN: origin,
-  RUHMAYA_OIDC_ISSUER: 'https://identity.example.test',
-  RUHMAYA_OIDC_CLIENT_ID: 'staging-identity',
-  RUHMAYA_OIDC_CLIENT_SECRET: 'fixture',
   RUHMAYA_RESEND_API_KEY: 'fixture',
   RUHMAYA_MAIL_FROM: 'RUHMAYA <booking@example.test>',
-  RUHMAYA_CALENDAR_CLIENT_ID: 'staging-calendar',
-  RUHMAYA_CALENDAR_CLIENT_SECRET: 'fixture',
-  RUHMAYA_CALENDAR_REFRESH_TOKEN: 'fixture',
   RUHMAYA_OWNER_EMAIL: 'owner@example.test',
 };
 const modulePath = 'server/dist/ruhmaya/staging/deployment.js';
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBFsAAAAASUVORK5CYII=', 'base64');
 
-test('Render configuration requires real provider settings and enables the production booking policy', async () => {
+test('Render email rollout requires Resend and disables Calendar and client sign-in', async () => {
   const env = { ...providers, MONGODB_URI: 'mongodb://fixture/ruhmaya' };
-  for (const setting of ['RUHMAYA_OIDC_CLIENT_SECRET', 'RUHMAYA_RESEND_API_KEY', 'RUHMAYA_CALENDAR_REFRESH_TOKEN']) {
+  for (const setting of ['RUHMAYA_RESEND_API_KEY', 'RUHMAYA_MAIL_FROM']) {
     await assert.rejects(async () => configureRuhmaya({ ...env, [setting]: '' }), new RegExp(setting));
   }
   await assert.rejects(async () => configureRuhmaya({ ...env, BRAINER_MODE: 'memory' }), /MongoDB persistence/);
-  const { booking } = await configureRuhmaya(env);
+  const { booking, clients } = await configureRuhmaya(env);
+  assert.equal(clients, undefined);
+  assert.equal(booking?.calendar?.syncEnabled, false);
   assert.deepEqual(booking?.policy.reminderBeforeMinutes, [1440, 120, 60]);
   assert(booking?.mail);
   await assert.rejects(booking.mail.send({
@@ -41,7 +37,21 @@ test('Render configuration requires real provider settings and enables the produ
   }, AbortSignal.timeout(100), Date.now() - 24 * 60 * 60 * 1000), /outside the provider idempotency window/);
 });
 
-test('compiled Render deployment mounts Booking and uses persistent verified client identity', {
+test('Render loader reports invalid settings without including their values', async () => {
+  const env = {
+    ...providers,
+    MONGODB_URI: 'mongodb://fixture/ruhmaya',
+    RUHMAYA_DEPLOYMENT_MODULE: fileURLToPath(new URL('../src/ruhmaya/staging/deployment.ts', import.meta.url)),
+  };
+  for (const [overrides, message] of [
+    [{ RUHMAYA_RESEND_API_KEY: '' }, 'Set RUHMAYA_RESEND_API_KEY'],
+    [{ RUHMAYA_ORIGIN: 'https://staging.example.test/private-fixture' }, 'Set RUHMAYA_ORIGIN to the public HTTPS origin without a path'],
+  ] as const) {
+    await assert.rejects(loadRuhmayaDeployment({ ...env, ...overrides }), { message });
+  }
+});
+
+test('compiled Render deployment serves Booking and dispatches existing mail without OIDC or Calendar', {
   skip: !mongoUri || process.env.RUHMAYA_TEST_RENDER_BUILD !== '1', timeout: 40_000,
 }, async t => {
   const password = 'staging owner fixture';
@@ -96,8 +106,8 @@ test('compiled Render deployment mounts Booking and uses persistent verified cli
     body: JSON.stringify(body),
   });
   assert.deepEqual(await json(await request('/healthz')), { status: 'ok' });
-  const access = await json(await request('/api/public/client-access'));
-  assert.equal(access.signInPath, '/api/public/client-sign-in');
+  assert.equal(await json(await request('/api/public/client-access')), null);
+  assert.equal((await request('/api/client/session')).status, 404);
   const schedulePath = '/api/owner/booking/schedule';
   assert.equal((await request(schedulePath)).status, 401);
   const login = await send('/api/staff/session', 'POST', { username: 'owner', password });
@@ -115,66 +125,26 @@ test('compiled Render deployment mounts Booking and uses persistent verified cli
   assert.equal((await request(schedulePath, { headers: { cookie: owner } })).status, 200);
   assert((await json(await request(availability))).slots.some((slot: { start: string }) => slot.start === start.toISOString()));
 
-  const signIn = async (verified: boolean, returnTo: string) => {
-    const begin = await request(access.signInPath + '?' + new URLSearchParams({ returnTo }));
-    assert.equal(begin.status, 302);
-    const authorization = new URL(begin.headers.get('location')!);
-    assert.equal(authorization.origin, providers.RUHMAYA_OIDC_ISSUER);
-    const params = authorization.searchParams;
-    const query = new URLSearchParams({
-      state: params.get('state')!,
-      code: [params.get('nonce'), params.get('code_challenge'), verified ? 'yes' : 'no'].join('.'),
-    });
-    const callback = '/api/callbacks/client-sign-in?' + query;
-    assert.equal((await request(callback)).status, 401);
-    const headers = { cookie: cookie(begin) };
-    const response = await request(callback, { headers });
-    assert.equal((await request(callback, { headers })).status, 401);
-    return response;
+  const sessionId = randomUUID();
+  await db.collection<{ _id: string; status: string; revision: number; start: number }>('ruhmaya_booking_sessions').insertOne({
+    _id: sessionId, status: 'confirmed', revision: 1, start: +start,
+  });
+  const now = Date.now();
+  const confirmation = {
+    _id: randomUUID(), source: { type: 'booking', id: sessionId }, status: 'queued',
+    to: 'staging-mail@example.test', subject: 'Your RUHMAYA session is confirmed', text: 'Fixture booking confirmation',
+    createdAt: now, dueAt: now, attempts: [],
+    booking: { purchaseId: randomUUID(), sessionId, revision: 1, kind: 'confirmation' },
   };
-  assert.equal((await signIn(false, '/book/clarity-online')).status, 401);
-  const signedIn = await signIn(true, '/book/clarity-online?resume=fixture');
-  assert.equal(signedIn.status, 302, await signedIn.text());
-  assert.equal(signedIn.headers.get('location'), origin + '/book/clarity-online?resume=fixture');
-  const clientCookie = cookie(signedIn, '__Host-ruhmaya-client');
-  const readClient = (cookie: string) => request('/api/client/session', { headers: { cookie } });
-  const client = await json(await readClient(clientCookie));
-  const signedInAgain = await signIn(true, '//other.example.test');
-  assert.equal(signedInAgain.headers.get('location'), '/services');
-  assert.deepEqual(await json(await readClient(cookie(signedInAgain, '__Host-ruhmaya-client'))), client);
-  assert.equal((await request(schedulePath, { headers: { cookie: clientCookie } })).status, 401);
-
-  const settings = '/api/ruhmaya/staff/payment-settings';
-  await json(await send(settings, 'PUT', { revision: 0, upiId: 'fixture@bank', payeeName: 'RUHMAYA fixture' }, owner));
-  await json(await request(settings + '/qr', {
-    method: 'PUT', headers: { Origin: origin, cookie: owner, 'Content-Type': 'image/png' }, body: png,
-  }));
-  const purchase = await json(await send('/api/client/booking/purchases', 'POST', {
-    requestKey: randomUUID(), serviceId: 'clarity-online', starts: [start.toISOString()],
-  }, clientCookie), 201);
-  const purchasePath = '/api/client/booking/purchases/' + purchase.purchaseId;
-  const attempt = await json(await send(purchasePath + '/manual-payment', 'POST', {}, clientCookie));
-  const attemptPath = '/' + purchase.purchaseId + '/attempts/' + attempt.attemptId;
-  await json(await request('/api/client/booking/purchases' + attemptPath + '/receipt', {
-    method: 'POST', headers: { Origin: origin, cookie: clientCookie, 'Content-Type': 'image/png' }, body: png,
-  }));
-  const review = '/api/owner/booking/purchases' + attemptPath + '/review';
-  const approved = await json(await send(review, 'POST', { decision: 'approve' }, owner));
-  assert.deepEqual(await json(await send(review, 'POST', { decision: 'approve' }, owner)), approved);
-
-  const email = db.collection('ruhmaya_booking_email');
-  const query = { 'booking.purchaseId': purchase.purchaseId };
-  const deadline = Date.now() + 12_000;
-  let notices = await email.find(query).toArray();
-  while (notices.filter(mail => mail.booking.kind === 'confirmation' && mail.status === 'accepted').length < 2 && Date.now() < deadline) {
+  const email = db.collection<typeof confirmation & { providerMessageId?: string }>('ruhmaya_booking_email');
+  await email.insertOne(confirmation);
+  const deadline = now + 12_000;
+  let sent = await email.findOne({ _id: confirmation._id });
+  while (sent?.status !== 'accepted' && Date.now() < deadline) {
     await delay(100);
-    notices = await email.find(query).toArray();
+    sent = await email.findOne({ _id: confirmation._id });
   }
-  const confirmations = notices.filter(mail => mail.booking.kind === 'confirmation');
-  assert.deepEqual(confirmations.map(mail => mail.to).sort(), ['client@example.test', 'owner@example.test']);
-  assert(confirmations.every(mail => mail.status === 'accepted' && mail.text.includes('https://meet.google.com/abc-defg-hij')));
-  assert.deepEqual(notices.filter(mail => mail.booking.kind === 'reminder').map(mail => mail.booking.reminderBeforeMinutes).sort((a, b) => b - a), [1440, 120, 60]);
-  const logout = await send(access.signOutPath, 'POST', {}, clientCookie);
-  assert.equal(logout.status, 204);
-  assert.equal((await readClient(clientCookie)).status, 401);
+  assert.equal(sent?.status, 'accepted');
+  assert.equal(sent.attempts.length, 1);
+  assert.match(sent.providerMessageId, /^fixture-/);
 });
