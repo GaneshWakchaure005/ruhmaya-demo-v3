@@ -3,7 +3,9 @@ import { Eye, EyeOff } from 'lucide-react';
 import { api, ApiError } from './api.js';
 import { localURL } from './navigation.js';
 import type { PageProps } from './routes.js';
-import { Action, Field, Notice, Page, useFormAction } from './ui.js';
+import { clientSignIn } from './session.js';
+import type { ClientAccess } from './session.js';
+import { Action, ActionLink, Field, Notice, Page, RequestError, useFormAction, useResource } from './ui.js';
 
 function accountError(error: unknown) {
   if (error instanceof ApiError) {
@@ -19,9 +21,19 @@ export function ClientAccount({ search }: PageProps) {
   const [register, setRegister] = useState(false);
   const [visible, setVisible] = useState(false);
   const action = useFormAction();
+  const access = useResource(signal => api<ClientAccess | null>('/api/public/client-access', { signal }), 'client-access');
   const destination = localURL(search.get('returnTo') ?? '/services');
   const returnTo = destination && /^\/(book|intake|onboarding|booking|client|services)(\/|$)/.test(destination.pathname)
     && destination.pathname !== '/client/sign-in' ? destination.href : '/services';
+  const landing = new URL(returnTo, window.location.origin);
+  const providerSignIn = access.data && access.data.signInPath !== '/client/sign-in' &&
+    clientSignIn(access.data, landing.pathname + landing.search);
+  if (access.loading || access.error || providerSignIn) return <div className="rm-staff-signin rm-client-account">
+    <Page title="Sign in" narrow intro="Welcome back to Ruhmaya.">
+      {access.loading ? <Notice>Checking client access…</Notice> : access.error ? <RequestError error={access.error}/>
+        : providerSignIn && <ActionLink href={providerSignIn}>Sign in</ActionLink>}
+    </Page>
+  </div>;
   return <div className="rm-staff-signin rm-client-account">
     <Page title={register ? 'Create account' : 'Sign in'} narrow
       intro={register ? 'Create your Ruhmaya client account.' : 'Welcome back to Ruhmaya.'}>

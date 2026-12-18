@@ -294,7 +294,7 @@ export type MailDelivery = 'queued' | 'sending' | 'accepted' | 'delivered' | 'fa
 export type MailReceipt = { eventId: string; mailId: string; providerMessageId: string; status: 'delivered' | 'failed' };
 export interface MailProvider {
   /** Honour the deadline and deduplicate on id across retries, including ambiguous timeouts. */
-  send(input: Draft & { id: string }, signal: AbortSignal): Promise<{ providerMessageId: string }>;
+  send(input: Draft & { id: string }, signal: AbortSignal, firstAttemptAt: number): Promise<{ providerMessageId: string }>;
   verify?(message: Webhook): Promise<MailReceipt | undefined>;
 }
 export type MailRecord = Draft & {
